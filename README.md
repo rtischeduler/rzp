@@ -1,6 +1,6 @@
 # rzp: traced indirect lighting for Roblox (EditableImage)
 
-Roblox draws materials, sunlight and sharp shadows. This adds what it leaves out on anchored block faces: ambient occlusion, multi-bounce colour bleeding and soft light from neon parts, as a mostly transparent overlay (one shared EditableImage atlas, Parallel Luau actors). Starts by itself. **R** toggles it. Technique follows Razorboot/radiosity_engine_luau (own implementation).
+Roblox draws materials, sunlight and sharp shadows. This adds what it leaves out on anchored block faces: ambient occlusion, multi-bounce colour bleeding and soft light from neon parts, as a mostly transparent overlay (one shared EditableImage atlas, Parallel Luau actors). Starts by itself; no button or key. Technique follows Razorboot/radiosity_engine_luau (own implementation).
 
 For the best result set `Lighting.LightingStyle` to **Realistic** in Studio (scripts cannot set it).
 
