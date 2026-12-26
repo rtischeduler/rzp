@@ -16,6 +16,8 @@ end
 local Blur = require(folder:WaitForChild("Blur"))
 local Tracer = require(folder:WaitForChild("Tracer"))
 
+local Weapons = require(game:GetService("ReplicatedStorage"):WaitForChild("Weapons"))
+
 local player = Players.LocalPlayer
 local w, h = Config.BlurWidth, Config.BlurHeight
 local SOFT_SIZE = 2 -- Roblox blur layered under the traced streaks
@@ -40,6 +42,7 @@ for k, distance in Blur.Planes do
 	gui.CanvasSize = Vector2.new(w, h)
 	gui.LightInfluence = 0
 	gui.MaxDistance = 1000
+	gui.AlwaysOnTop = true -- in front of the held weapon, so its streaks show
 	gui.Enabled = false
 	local label = Instance.new("ImageLabel")
 	label.BackgroundTransparency = 1
@@ -107,15 +110,14 @@ local frame, composing, composeSent = 0, 0, 0
 local pixels = buffer.create(w * h * 4)
 local layers = buffer.create(w * h)
 local previous: CFrame? = nil
+local world, worldReady = buffer.create(w * h * 4), false -- latest composed blur of the world
 local spin, velocity, fade = Vector3.zero, Vector3.zero, 0
 
 local function hide()
 	frame += 1 -- drop composes still in flight
 	composing = 0
 	soft.Enabled = false
-	for _, plane in planes do
-		plane.gui.Enabled = false
-	end
+	worldReady = false
 end
 
 results.Event:Connect(function(id, firstRow, step, rows)
@@ -144,26 +146,31 @@ composed.Event:Connect(function(id, firstRow, rows, rowLayers)
 	if composing > 0 then
 		return
 	end
-	local used = {}
-	for i = 0, w * h - 1 do
-		local rgba = buffer.readu32(pixels, i * 4)
-		local layer = buffer.readu8(layers, i) + 1
-		if rgba >= 0x1000000 then
-			used[layer] = true
-		end
-		local clear = bit32.band(rgba, 0xFFFFFF)
-		for k, plane in planes do
-			buffer.writeu32(plane.pixels, i * 4, if k == layer then rgba else clear)
-		end
-	end
-	for k, plane in planes do
-		if used[k] then
-			plane.image:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), plane.pixels)
-		end
-		plane.label.ImageTransparency = 1 - fade
-		plane.gui.Enabled = used[k] == true
-	end
+	buffer.copy(world, 0, pixels)
+	worldReady = true
 end)
+
+-- one image write per frame: the world's blur with the weapon's blur drawn over it
+local function present(dt: number)
+	local camera = workspace.CurrentCamera
+	local tanY = math.tan(math.rad(camera.FieldOfView) / 2)
+	local tanX = tanY * camera.ViewportSize.X / camera.ViewportSize.Y
+	local out = buffer.create(w * h * 4)
+	if worldReady then
+		buffer.copy(out, 0, world)
+		for at = 3, w * h * 4 - 1, 4 do
+			buffer.writeu8(out, at, buffer.readu8(out, at) * math.clamp(fade, 0, 1))
+		end
+	end
+	local weapon = Weapons.active
+	local drawn = weapon ~= nil and weapon:Blur(out, w, h, tanX, tanY, dt, Config.BlurExposure,
+		Config.BlurMaxLength * 2, math.min(Config.BlurOpacity * 1.6, 1), worldReady)
+	local plane = planes[1]
+	if worldReady or drawn then
+		plane.image:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), out)
+	end
+	plane.gui.Enabled = worldReady or drawn
+end
 
 for _, actor in actors do
 	while not actor:GetAttribute("Ready") do
@@ -175,7 +182,7 @@ local function ramp(value: number, from: number): number
 	return math.clamp((value - from) / from, 0, 1) -- full at twice the threshold
 end
 
-RunService:BindToRenderStep("MotionBlur", Enum.RenderPriority.Camera.Value + 1, function(dt)
+local function updateWorld(dt: number)
 	local camera = workspace.CurrentCamera
 	local cf = camera.CFrame
 	local tanY = math.tan(math.rad(camera.FieldOfView) / 2)
@@ -229,9 +236,7 @@ RunService:BindToRenderStep("MotionBlur", Enum.RenderPriority.Camera.Value + 1, 
 	end
 
 	if not haveSource or now - sourceTime > 0.4 then
-		for _, plane in planes do
-			plane.gui.Enabled = false
-		end
+		worldReady = false
 		return
 	end
 	if composing > 0 and now - composeSent < 0.2 then
@@ -248,4 +253,10 @@ RunService:BindToRenderStep("MotionBlur", Enum.RenderPriority.Camera.Value + 1, 
 		actor:SendMessage("Compose", frame, (i - 1) * band, math.min(i * band, h) - 1, tanX, tanY,
 			sourceCF, cf, before)
 	end
+end
+
+-- after the weapon has been posed this frame
+RunService:BindToRenderStep("MotionBlur", Enum.RenderPriority.Camera.Value + 3, function(dt)
+	updateWorld(dt)
+	present(dt)
 end)
