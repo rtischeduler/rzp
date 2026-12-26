@@ -12,27 +12,25 @@ local Lightmap = require(folder:WaitForChild("Lightmap"))
 local results = actor.Parent:WaitForChild("Results") :: BindableEvent
 
 local generation, env, faces = 0, nil, {}
-local eye, stamp = Vector3.zero, 1
 local task_, cursor = nil, 0
-local turn, preferReflect = 0, false
+local turn = 0
 
 actor:BindToMessage("Scene", function(gen, sceneEnv, list)
 	generation, env, faces, task_ = gen, sceneEnv, list, nil
 	if env then
+		-- only the static map: characters and other moving things must not be baked in
 		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = env.ignore
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = env.occluders
 		env.params = params
+		local overlap = OverlapParams.new()
+		overlap.FilterType = Enum.RaycastFilterType.Include
+		overlap.FilterDescendantsInstances = env.occluders
+		env.overlap = overlap
 		for _, face in faces do
 			Lightmap.new(face)
-			face.stamp = 0
 		end
 	end
-end)
-
-actor:BindToMessage("Eye", function(position)
-	eye = position
-	stamp += 1
 end)
 
 local function find(test)
@@ -46,64 +44,53 @@ local function find(test)
 	return nil
 end
 
-local function nextTask()
-	-- every face gets a first pass, then reflections and refinement take turns
+local function nextFace()
+	-- bring every patch up to the first stage quickly, then refine
 	local face = find(function(f)
-		return f.passes == 0
+		return f.passes < Config.Stages[1]
 	end)
 	if face then
-		return { face = face, kind = "bake" }
+		return face, Config.LoadBudgetSeconds
 	end
-	preferReflect = not preferReflect
-	local mirror = find(function(f)
-		return f.f0 > 0 and f.stamp ~= stamp
-	end)
-	local rough = find(function(f)
+	return find(function(f)
 		return f.passes < Config.BakePasses
-	end)
-	if mirror and (preferReflect or not rough) then
-		return { face = mirror, kind = "reflect", stamp = stamp }
-	end
-	return if rough then { face = rough, kind = "bake" } else nil
+	end), Config.BudgetSeconds
 end
+
+local budget = Config.BudgetSeconds
 
 RunService.Heartbeat:ConnectParallel(function()
 	if not env then
 		return
 	end
-	local deadline = os.clock() + Config.BudgetSeconds
-	task_ = task_ or nextTask()
-	if not task_ then
-		return
-	end
-	if not task_.started then
-		task_.started, cursor = true, 0
-	end
-	local face, kind = task_.face, task_.kind
-	local count = face.w * face.h
-	while cursor < count do
-		if kind == "bake" then
+	local deadline = os.clock() + budget
+	repeat
+		if not task_ then
+			task_, budget = nextFace()
+			cursor = 0
+			if not task_ then
+				return
+			end
+		end
+		local face = task_
+		local count = Lightmap.size(face)
+		while cursor < count do
 			Lightmap.sample(env, face, cursor)
-		else
-			Lightmap.reflect(env, face, cursor, eye)
+			cursor += 1
+			if os.clock() > deadline then
+				return
+			end
 		end
-		cursor += 1
-		if os.clock() > deadline then
-			break
-		end
-	end
-	if cursor < count then
-		return
-	end
-	if kind == "bake" then
 		face.passes += 1
-	else
-		face.stamp = task_.stamp
-	end
-	local gen, data = generation, Lightmap.encode(env, face)
-	task_ = nil
-	task.synchronize()
-	results:Fire(gen, face.id, data)
+		task_ = nil
+		-- only finished stages are sent; half sampled images are never shown
+		if table.find(Config.Stages, face.passes) then
+			local gen, data = generation, Lightmap.encode(env, face)
+			task.synchronize()
+			results:Fire(gen, face.id, data, face.passes)
+			task.desynchronize()
+		end
+	until os.clock() > deadline
 end)
 
 actor:SetAttribute("Ready", true)

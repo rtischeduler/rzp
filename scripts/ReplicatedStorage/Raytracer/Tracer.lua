@@ -122,12 +122,22 @@ end
 
 -- walk a refracted ray through a solid part and return where it leaves
 local function exitPart(part: BasePart, origin: Vector3, dir: Vector3, ior: number): (Vector3, Vector3)
-	local include = RaycastParams.new()
-	include.FilterType = Enum.RaycastFilterType.Include
-	include.FilterDescendantsInstances = { part }
 	local reach = part.Size.Magnitude + 1
 	for _ = 1, 4 do
-		local back = workspace:Raycast(origin + dir * reach, -dir * reach, include)
+		-- cast back towards the entry, stepping past other parts (no filter: unsafe to set in parallel)
+		local from, finish = origin + dir * reach, origin
+		local back: RaycastResult? = nil
+		for _ = 1, 8 do
+			local hit = workspace:Raycast(from, finish - from)
+			if not hit or hit.Instance == part then
+				back = hit
+				break
+			end
+			from = hit.Position - dir * 0.001
+			if (from - finish):Dot(dir) <= 0 then
+				break
+			end
+		end
 		if not back then
 			break
 		end

@@ -8,7 +8,8 @@ return {
 	},
 	DefaultPreset = 2,
 	Workers = 6,
-	BudgetSeconds = 0.004, -- trace time per worker per frame
+	BudgetSeconds = 0.004, -- trace time per worker per frame while refining
+	LoadBudgetSeconds = 0.012, -- larger budget until the lighting first appears
 	MaxSamples = 1024,
 	SettleSeconds = 0.2, -- camera must be still this long before tracing
 	MaxDistance = 2000,
@@ -23,15 +24,33 @@ return {
 	BlendEnd = 48,
 	Aperture = 0, -- studs; above 0 enables depth of field
 	FocusDistance = 30,
-	-- surface lighting
-	TexelsPerStud = 3,
-	MaxTile = 192, -- largest texture side for one face
+	-- surface lighting: Roblox draws materials, sunlight and sharp shadows,
+	-- the overlay only adds what Roblox lacks (occlusion, bounce light, neon light)
+	TexelsPerStud = 2.5,
+	PatchStuds = 16, -- large faces are split into patches this size
+	Range = 24, -- studs that occlusion, bounce and neon light reach
 	AtlasSize = 1024,
-	MaxFaces = 250,
-	BakePasses = 16,
+	MaxFaceTexels = 320, -- longest side of one face image
+	MaxPatches = 600,
+	Stages = { 2, 6, 16 }, -- the whole scene updates when every patch reaches a stage; last = BakePasses
+	FadeSeconds = 0.6,
+	BakePasses = 16, -- final quality
 	RaysPerPass = 6,
+	Bounces = 2,
 	ShadowSoftness = 0.04,
 	BounceStrength = 1,
-	ReflectStrength = 1,
-	Opacity = 0.93, -- below 1 lets a little of the part's material texture show
+	Strength = 1, -- overall strength of the overlay
+	-- camera motion blur
+	MotionBlur = true,
+	BlurWidth = 128,
+	BlurHeight = 72,
+	BlurWorkers = 6,
+	BlurSourceRate = 12, -- how often the traced copy of the view is refreshed per second
+	BlurExposure = 1 / 48, -- shutter time in seconds; longer gives longer streaks
+	BlurTaps = 6,
+	BlurOverscan = 1.15, -- the traced copy is this much wider than the screen, so its border stays out of view
+	BlurMaxLength = 0.04, -- longest streak as a share of screen width
+	BlurOpacity = 0.35,
+	BlurMinTurn = 4, -- radians per second before turning blurs
+	BlurMinSpeed = 70, -- studs per second before moving blurs (above walking speed)
 }

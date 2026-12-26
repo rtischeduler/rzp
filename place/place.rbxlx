@@ -1256,27 +1256,25 @@ local Lightmap = require(folder:WaitForChild("Lightmap"))
 local results = actor.Parent:WaitForChild("Results") :: BindableEvent
 
 local generation, env, faces = 0, nil, {}
-local eye, stamp = Vector3.zero, 1
 local task_, cursor = nil, 0
-local turn, preferReflect = 0, false
+local turn = 0
 
 actor:BindToMessage("Scene", function(gen, sceneEnv, list)
 	generation, env, faces, task_ = gen, sceneEnv, list, nil
 	if env then
+		-- only the static map: characters and other moving things must not be baked in
 		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = env.ignore
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = env.occluders
 		env.params = params
+		local overlap = OverlapParams.new()
+		overlap.FilterType = Enum.RaycastFilterType.Include
+		overlap.FilterDescendantsInstances = env.occluders
+		env.overlap = overlap
 		for _, face in faces do
 			Lightmap.new(face)
-			face.stamp = 0
 		end
 	end
-end)
-
-actor:BindToMessage("Eye", function(position)
-	eye = position
-	stamp += 1
 end)
 
 local function find(test)
@@ -1290,64 +1288,53 @@ local function find(test)
 	return nil
 end
 
-local function nextTask()
-	-- every face gets a first pass, then reflections and refinement take turns
+local function nextFace()
+	-- bring every patch up to the first stage quickly, then refine
 	local face = find(function(f)
-		return f.passes == 0
+		return f.passes < Config.Stages[1]
 	end)
 	if face then
-		return { face = face, kind = "bake" }
+		return face, Config.LoadBudgetSeconds
 	end
-	preferReflect = not preferReflect
-	local mirror = find(function(f)
-		return f.f0 > 0 and f.stamp ~= stamp
-	end)
-	local rough = find(function(f)
+	return find(function(f)
 		return f.passes < Config.BakePasses
-	end)
-	if mirror and (preferReflect or not rough) then
-		return { face = mirror, kind = "reflect", stamp = stamp }
-	end
-	return if rough then { face = rough, kind = "bake" } else nil
+	end), Config.BudgetSeconds
 end
+
+local budget = Config.BudgetSeconds
 
 RunService.Heartbeat:ConnectParallel(function()
 	if not env then
 		return
 	end
-	local deadline = os.clock() + Config.BudgetSeconds
-	task_ = task_ or nextTask()
-	if not task_ then
-		return
-	end
-	if not task_.started then
-		task_.started, cursor = true, 0
-	end
-	local face, kind = task_.face, task_.kind
-	local count = face.w * face.h
-	while cursor < count do
-		if kind == "bake" then
+	local deadline = os.clock() + budget
+	repeat
+		if not task_ then
+			task_, budget = nextFace()
+			cursor = 0
+			if not task_ then
+				return
+			end
+		end
+		local face = task_
+		local count = Lightmap.size(face)
+		while cursor < count do
 			Lightmap.sample(env, face, cursor)
-		else
-			Lightmap.reflect(env, face, cursor, eye)
+			cursor += 1
+			if os.clock() > deadline then
+				return
+			end
 		end
-		cursor += 1
-		if os.clock() > deadline then
-			break
-		end
-	end
-	if cursor < count then
-		return
-	end
-	if kind == "bake" then
 		face.passes += 1
-	else
-		face.stamp = task_.stamp
-	end
-	local gen, data = generation, Lightmap.encode(env, face)
-	task_ = nil
-	task.synchronize()
-	results:Fire(gen, face.id, data)
+		task_ = nil
+		-- only finished stages are sent; half sampled images are never shown
+		if table.find(Config.Stages, face.passes) then
+			local gen, data = generation, Lightmap.encode(env, face)
+			task.synchronize()
+			results:Fire(gen, face.id, data, face.passes)
+			task.desynchronize()
+		end
+	until os.clock() > deadline
 end)
 
 actor:SetAttribute("Ready", true)
@@ -1375,8 +1362,8 @@ actor:SetAttribute("Ready", true)
           </BinaryString>
           <string name="Source"><![CDATA[local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 local AssetService = game:GetService("AssetService")
+local TweenService = game:GetService("TweenService")
 local Lighting = game:GetService("Lighting")
 
 local folder = game:GetService("ReplicatedStorage"):WaitForChild("Raytracer")
@@ -1386,21 +1373,6 @@ local Tracer = require(folder:WaitForChild("Tracer"))
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local camera = workspace.CurrentCamera
-
-local gui = Instance.new("ScreenGui")
-gui.Name = "Raytracer"
-gui.ResetOnSpawn = false
-gui.Parent = playerGui
-local toggle = Instance.new("TextButton")
-toggle.AnchorPoint = Vector2.new(0.5, 1)
-toggle.Position = UDim2.new(0.5, 0, 1, -90)
-toggle.Size = UDim2.fromOffset(200, 34)
-toggle.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
-toggle.TextColor3 = Color3.fromRGB(235, 235, 240)
-toggle.Font = Enum.Font.GothamMedium
-toggle.TextSize = 14
-toggle.Parent = gui
-Instance.new("UICorner").Parent = toggle
 
 local pool = Instance.new("Folder")
 pool.Name = "RaytraceActors"
@@ -1420,11 +1392,13 @@ for i = 1, Config.Workers do
 end
 
 local image: EditableImage?
-local enabled, generation = false, 0
-local tiles, guis = {}, {}
-local signature, lastSun, lastEye = "", Vector3.zero, Vector3.zero
+local generation = 0
+local tiles, guis = {}, {} -- tiles: patch id -> place inside its face image
+local faceImages, pending, total = {}, {}, 0
+local reached = {} -- stage -> number of patches that got there
+local revealed, started = false, 0
+local signature, lastSun = "", Vector3.zero
 
--- outward normal, then the texture's right and down directions in part space
 -- outward normal, then the texture's right and down directions in part space
 -- (top and bottom textures run along Z, not X)
 local FACES = {
@@ -1434,15 +1408,6 @@ local FACES = {
 	{ Enum.NormalId.Left, Vector3.new(-1, 0, 0), Vector3.new(0, 0, 1), Vector3.new(0, -1, 0) },
 	{ Enum.NormalId.Top, Vector3.new(0, 1, 0), Vector3.new(0, 0, -1), Vector3.new(1, 0, 0) },
 	{ Enum.NormalId.Bottom, Vector3.new(0, -1, 0), Vector3.new(0, 0, -1), Vector3.new(-1, 0, 0) },
-}
-
-local SHINY = {
-	[Enum.Material.SmoothPlastic] = { 0.04, 0.25 },
-	[Enum.Material.Glass] = { 0.04, 0.02 },
-	[Enum.Material.Marble] = { 0.05, 0.15 },
-	[Enum.Material.Ice] = { 0.04, 0.08 },
-	[Enum.Material.Metal] = { 0.6, 0.3 },
-	[Enum.Material.Foil] = { 0.7, 0.15 },
 }
 
 local function mapParts()
@@ -1457,35 +1422,40 @@ local function mapParts()
 end
 
 local function describe(parts): string
-	local total, size = Vector3.zero, Vector3.zero
+	local total, size, color = Vector3.zero, Vector3.zero, Vector3.zero
 	for _, part in parts do
 		total += part.Position + part.CFrame.LookVector
 		size += part.Size
+		color += Vector3.new(part.Color.R, part.Color.G, part.Color.B)
 	end
-	return `{#parts} {total} {size}`
+	return `{#parts} {total} {size} {color}`
 end
 
-local function clear()
-	generation += 1
-	for _, actor in actors do
-		actor:SendMessage("Scene", generation, nil, {})
+-- everything static that can block or emit light
+local function staticParts()
+	local list = {}
+	for _, part in workspace:GetDescendants() do
+		if part:IsA("BasePart") and not part:IsA("Terrain") and part.Anchored and part.Transparency < 0.999 then
+			table.insert(list, part)
+		end
 	end
-	for _, surface in guis do
-		surface:Destroy()
-	end
-	table.clear(guis)
-	table.clear(tiles)
+	return list
 end
 
 local function environment()
 	local sunDir = Lighting:GetSunDirection()
 	local day = math.clamp(sunDir.Y * 4, 0, 1)
-	local ignore = {}
-	for _, other in Players:GetPlayers() do
-		if other.Character then
-			table.insert(ignore, other.Character)
+	local occluders = staticParts()
+	local emitters = {}
+	for _, part in occluders do
+		if part.Material == Enum.Material.Neon then
+			table.insert(emitters, {
+				part = part, cframe = part.CFrame, size = part.Size,
+				radiance = Tracer.toLinear(part.Color) * (part:GetAttribute("Emission") or Config.EmissionStrength),
+			})
 		end
 	end
+	table.insert(occluders, workspace.Terrain)
 	local terrain = {}
 	for _, material in Enum.Material:GetEnumItems() do
 		local ok, color = pcall(workspace.Terrain.GetMaterialColor, workspace.Terrain, material)
@@ -1500,188 +1470,1208 @@ local function environment()
 		zenith = Vector3.new(0.12, 0.27, 0.65) * (0.03 + 0.97 * day),
 		horizon = Vector3.new(0.55, 0.68, 0.85) * (0.05 + 0.95 * day),
 		ground = Vector3.new(0.1, 0.09, 0.07) * (0.05 + 0.95 * day),
-		ignore = ignore,
+		occluders = occluders,
+		emitters = emitters,
 		terrain = terrain,
 	}
 end
 
 local function build()
-	clear()
-	local parts = mapParts()
-	signature = describe(parts)
-	local eye = camera.CFrame.Position
+	-- the previous lighting stays on screen until the new one is complete
+	generation += 1
+	for _, surface in pending do
+		surface:Destroy()
+	end
+	table.clear(pending)
+	table.clear(tiles)
+	table.clear(faceImages)
+	total, revealed, started = 0, false, os.clock()
+	table.clear(reached)
 
+	local parts = mapParts()
+	signature = describe(staticParts())
+	local eye = camera.CFrame.Position
+	local env = environment()
+
+	local near = OverlapParams.new()
+	near.FilterType = Enum.RaycastFilterType.Include
+	near.FilterDescendantsInstances = env.occluders
+	near.MaxParts = 2
+	local solid = RaycastParams.new()
+	solid.FilterType = Enum.RaycastFilterType.Include
+	solid.FilterDescendantsInstances = env.occluders
+
+	-- is there anything close enough to shade or light this patch?
+	local function affected(part, center, n, right, down, width, height): boolean
+		local range = Config.Range
+		local box = CFrame.fromMatrix(center + n * (range / 2), right, down)
+		for _, other in workspace:GetPartBoundsInBox(box, Vector3.new(width + range * 2, height + range * 2, range), near) do
+			if other ~= part then
+				return true
+			end
+		end
+		return false
+	end
+
+	-- one image per face, covering the rectangle of patches that need lighting
 	local faces = {}
 	for _, part in parts do
 		for _, axes in FACES do
 			local id, n, u, v = table.unpack(axes)
 			local width, height = math.abs(u:Dot(part.Size)), math.abs(v:Dot(part.Size))
-			if width >= 1 and height >= 1 then
-				local cf = part.CFrame
-				local center = cf:PointToWorldSpace(n * part.Size / 2)
-				local right, down = cf:VectorToWorldSpace(u) * width, cf:VectorToWorldSpace(v) * height
-				local shiny = SHINY[part.Material]
-				local f0, rough = 0, 1
-				if shiny then
-					f0, rough = shiny[1], shiny[2]
-				end
-				if part.Reflectance > 0 then
-					f0, rough = math.max(f0, part.Reflectance), rough * (1 - part.Reflectance)
-				end
-				table.insert(faces, {
-					part = part, face = id, albedo = Tracer.toLinear(part.Color), n = cf:VectorToWorldSpace(n),
-					corner = center - right / 2 - down / 2, u = right, v = down,
-					w = math.clamp(math.ceil(width * Config.TexelsPerStud), 4, Config.MaxTile),
-					h = math.clamp(math.ceil(height * Config.TexelsPerStud), 4, Config.MaxTile),
-					f0 = f0, rough = rough,
-					-- nearest faces first, floors before walls of huge parts
-					distance = (center - eye).Magnitude,
-				})
+			if width < 1 or height < 1 then
+				continue
 			end
+			local cf = part.CFrame
+			local faceCenter = cf:PointToWorldSpace(n * part.Size / 2)
+			local right, down, normal = cf:VectorToWorldSpace(u), cf:VectorToWorldSpace(v), cf:VectorToWorldSpace(n)
+			-- undersides resting on something can never be seen
+			if normal.Y < -0.9 and workspace:Raycast(faceCenter - normal * 0.05, normal * 0.6, solid) then
+				continue
+			end
+			local nx, ny = math.ceil(width / Config.PatchStuds), math.ceil(height / Config.PatchStuds)
+			local pw, ph = width / nx, height / ny
+			local x0, x1, y0, y1 = nx, -1, ny, -1
+			for iy = 0, ny - 1 do
+				for ix = 0, nx - 1 do
+					local center = faceCenter + right * ((ix + 0.5) * pw - width / 2) + down * ((iy + 0.5) * ph - height / 2)
+					if affected(part, center, normal, right, down, pw, ph) then
+						x0, x1, y0, y1 = math.min(x0, ix), math.max(x1, ix), math.min(y0, iy), math.max(y1, iy)
+					end
+				end
+			end
+			if x1 < 0 then
+				continue
+			end
+			local cols, rows = x1 - x0 + 1, y1 - y0 + 1
+			local longest = Config.MaxFaceTexels
+			table.insert(faces, {
+				part = part, face = id, nx = nx, ny = ny, x0 = x0, y0 = y0, cols = cols, rows = rows,
+				pw = pw, ph = ph, right = right, down = down, normal = normal,
+				origin = faceCenter - right * (width / 2) - down * (height / 2),
+				-- texels per patch
+				tw = math.max(4, math.min(math.ceil(pw * Config.TexelsPerStud), longest // cols)),
+				th = math.max(4, math.min(math.ceil(ph * Config.TexelsPerStud), longest // rows)),
+				distance = (faceCenter - eye).Magnitude,
+			})
 		end
 	end
 	table.sort(faces, function(a, b)
 		return a.distance < b.distance
 	end)
 
-	-- shelf packing into one shared atlas (Roblox refreshes only one EditableImage per frame)
+	-- a face is lit completely or not at all, so none can end up half covered
 	local x, y, shelf, size = 0, 0, 0, Config.AtlasSize
 	local lists = {}
 	for i = 1, #actors do
 		lists[i] = {}
 	end
-	local count = 0
 	for _, face in faces do
-		if count >= Config.MaxFaces then
-			break
-		end
-		local tw, th = face.w + 2, face.h + 2
-		if x + tw > size then
-			x, y, shelf = 0, y + shelf, 0
-		end
-		if y + th > size then
+		local width, height = face.cols * face.tw + 2, face.rows * face.th + 2
+		if total + face.cols * face.rows > Config.MaxPatches or width > size then
 			continue
 		end
-		count += 1
-		face.id = count
-		tiles[count] = { x = x, y = y, w = tw, h = th }
+		local fx, fy, newShelf = x, y, shelf
+		if fx + width > size then
+			fx, fy, newShelf = 0, fy + newShelf, 0
+		end
+		if fy + height > size then
+			continue
+		end
+		x, y, shelf = fx + width, fy, math.max(newShelf, height)
+
+		local image_ = {
+			x = fx, y = fy, w = width, h = height, data = buffer.create(width * height * 4),
+		}
+		table.insert(faceImages, image_)
+
+		for row = 0, face.rows - 1 do
+			for col = 0, face.cols - 1 do
+				local ix, iy = face.x0 + col, face.y0 + row
+				total += 1
+				tiles[total] = {
+					image = image_, x = col * face.tw, y = row * face.th, w = face.tw, h = face.th,
+					left = col == 0, right = col == face.cols - 1, top = row == 0, bottom = row == face.rows - 1,
+				}
+				table.insert(lists[(total - 1) % #actors + 1], {
+					id = total, albedo = Tracer.toLinear(face.part.Color), n = face.normal,
+					corner = face.origin + face.right * (ix * face.pw) + face.down * (iy * face.ph),
+					u = face.right * face.pw, v = face.down * face.ph, w = face.tw, h = face.th,
+					edgeLeft = ix == 0, edgeRight = ix == face.nx - 1, edgeTop = iy == 0, edgeBottom = iy == face.ny - 1,
+				})
+			end
+		end
 
 		local surface = Instance.new("SurfaceGui")
 		surface.Name = "RaytraceSurface"
 		surface.Adornee = face.part
 		surface.Face = face.face
 		surface.LightInfluence = 0
-		surface.CanvasSize = Vector2.new(face.w, face.h)
+		-- whole canvas pixels per patch, kept small even on enormous faces
+		local kx, ky = math.max(1, math.min(64, 1024 // face.nx)), math.max(1, math.min(64, 1024 // face.ny))
+		surface.CanvasSize = Vector2.new(face.nx * kx, face.ny * ky)
 		surface.ResetOnSpawn = false
 		local label = Instance.new("ImageLabel")
 		label.BackgroundTransparency = 1
-		label.Size = UDim2.fromScale(1, 1)
+		label.BorderSizePixel = 0
+		label.ImageTransparency = 1
+		label.Position = UDim2.fromScale(face.x0 / face.nx, face.y0 / face.ny)
+		label.Size = UDim2.fromScale(face.cols / face.nx, face.rows / face.ny)
 		label.ImageContent = Content.fromObject(image :: EditableImage)
-		label.ImageRectOffset = Vector2.new(x + 1, y + 1)
-		label.ImageRectSize = Vector2.new(face.w, face.h)
+		label.ImageRectOffset = Vector2.new(fx + 1, fy + 1)
+		label.ImageRectSize = Vector2.new(width - 2, height - 2)
 		label.Parent = surface
-		surface.Parent = playerGui
-		guis[count] = surface
-
-		x += tw
-		shelf = math.max(shelf, th)
-		face.part, face.face, face.distance = nil, nil, nil
-		table.insert(lists[(count - 1) % #actors + 1], face)
+		table.insert(pending, surface)
 	end
 
-	-- wipe the old pixels
-	(image :: EditableImage):WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), buffer.create(size * size * 4))
+	if total == 0 then -- nothing needs extra lighting
+		for _, surface in guis do
+			surface:Destroy()
+		end
+		table.clear(guis)
+		revealed = true
+	end
 
-	local env = environment()
-	lastSun, lastEye = env.sunDir, eye
+	lastSun = env.sunDir
 	for i, actor in actors do
 		actor:SendMessage("Scene", generation, env, lists[i])
-		actor:SendMessage("Eye", eye)
 	end
 end
 
-results.Event:Connect(function(gen, id, data)
+local function write(face)
+	(image :: EditableImage):WritePixelsBuffer(Vector2.new(face.x, face.y), Vector2.new(face.w, face.h), face.data)
+end
+
+-- show every face in the same frame
+local function reveal()
+	revealed = true
+	for _, surface in guis do
+		surface:Destroy()
+	end
+	table.clear(guis)
+	local size = Config.AtlasSize
+	;(image :: EditableImage):WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), buffer.create(size * size * 4))
+	for _, face in faceImages do
+		write(face)
+	end
+	for _, surface in pending do
+		surface.Parent = playerGui
+		table.insert(guis, surface)
+		local label = surface:FindFirstChildOfClass("ImageLabel")
+		TweenService:Create(label, TweenInfo.new(Config.FadeSeconds), { ImageTransparency = 0 }):Play()
+	end
+	table.clear(pending)
+	print(string.format("[Lighting] shown after %.1f s", os.clock() - started))
+end
+
+-- copy a patch (with its 1px gutter) into its face image
+local function compose(tile, data: buffer)
+	local face = tile.image
+	local from = tile.w + 2
+	local x0, x1 = if tile.left then 0 else 1, if tile.right then tile.w + 1 else tile.w
+	local y0, y1 = if tile.top then 0 else 1, if tile.bottom then tile.h + 1 else tile.h
+	for row = y0, y1 do
+		buffer.copy(face.data, ((tile.y + row) * face.w + tile.x + x0) * 4, data, (row * from + x0) * 4, (x1 - x0 + 1) * 4)
+	end
+end
+
+results.Event:Connect(function(gen, id, data, passes)
 	local tile = tiles[id]
-	if gen == generation and tile and image then
-		image:WritePixelsBuffer(Vector2.new(tile.x, tile.y), Vector2.new(tile.w, tile.h), data)
+	if gen ~= generation or not tile or not image then
+		return
 	end
-end)
-
-local function setEnabled(on: boolean)
-	if on then
-		for _, actor in actors do
-			while not actor:GetAttribute("Ready") do
-				task.wait()
-			end
-		end
-		if not image then
-			local ok, result = pcall(function()
-				return AssetService:CreateEditableImage({ Size = Vector2.one * Config.AtlasSize })
-			end)
-			if not ok or not result then
-				warn("[Raytracer] EditableImage unavailable:", result)
-				toggle.Text = "Image API unavailable"
-				return
-			end
-			image = result
-		end
-		enabled = true
-		build()
-		toggle.Text = "Raytracing: ON (R)"
+	compose(tile, data)
+	reached[passes] = (reached[passes] or 0) + 1
+	if reached[passes] < total then
+		return
+	end
+	-- every patch is at this stage: update the whole scene in one frame
+	if not revealed then
+		reveal()
 	else
-		enabled = false
-		clear()
-		toggle.Text = "Raytracing: OFF (R)"
-	end
-end
-
-toggle.Text = "Raytracing: OFF (R)"
-toggle.Activated:Connect(function()
-	setEnabled(not enabled)
-end)
-UserInputService.InputBegan:Connect(function(input, processed)
-	if processed then
-		return
-	end
-	if input.KeyCode == Enum.KeyCode.R then
-		setEnabled(not enabled)
-	end
-end)
-
-local clock, sceneClock = 0, 0
-RunService.Heartbeat:Connect(function(dt)
-	if not enabled then
-		return
-	end
-	clock += dt
-	sceneClock += dt
-	if clock > 0.25 then -- reflections follow the camera
-		clock = 0
-		local eye = camera.CFrame.Position
-		if (eye - lastEye).Magnitude > 1 then
-			lastEye = eye
-			for _, actor in actors do
-				actor:SendMessage("Eye", eye)
-			end
+		for _, face in faceImages do
+			write(face)
 		end
 	end
-	if sceneClock > 2 then -- rebake when the map or the sun changes
-		sceneClock = 0
-		if describe(mapParts()) ~= signature or Lighting:GetSunDirection():Dot(lastSun) < 0.999 then
+end)
+
+local function start()
+	if not game:IsLoaded() then
+		game.Loaded:Wait()
+	end
+	for _, actor in actors do
+		while not actor:GetAttribute("Ready") do
+			task.wait()
+		end
+	end
+	local ok, result = pcall(function()
+		return AssetService:CreateEditableImage({ Size = Vector2.one * Config.AtlasSize })
+	end)
+	if not ok or not result then
+		warn("[Lighting] EditableImage unavailable:", result)
+		return
+	end
+	image = result
+	build()
+
+	-- rebake when the map or the sun changes, but never interrupt a bake that has not been
+	-- shown yet, and wait for moving parts to settle
+	local seen = signature
+	while true do
+		task.wait(2)
+		local now = describe(staticParts())
+		local moved = now ~= signature and now == seen
+		seen = now
+		if revealed and (moved or Lighting:GetSunDirection():Dot(lastSun) < 0.999) then
 			build()
 		end
 	end
-end)
+end
 
-task.delay(3, setEnabled, true)
+task.delay(1, start)
 ]]></string>
           <int64 name="SourceAssetId">-1</int64>
           <BinaryString name="Tags"></BinaryString>
           <UniqueId name="UniqueId">63c6a20c4a138cd3cb1e93aa00000002</UniqueId>
         </Properties>
       </Item>
+      <Item class="LocalScript" referent="31">
+        <Properties>
+          <string name="Name">BlurWorker</string>
+          <BinaryString name="AttributesSerialize"></BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <bool name="Disabled">false</bool>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <ContentId name="LinkedSource">
+            <null>
+            </null>
+          </ContentId>
+          <token name="RunContext">0</token>
+          <bool name="DefinesCapabilities">false</bool>
+          <string name="ScriptGuid"></string>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <string name="Source"><![CDATA[--!native
+--!optimize 2
+-- Traces some rows of the view for the motion blur
+local actor = script:GetActor()
+if not actor then
+	return
+end
+
+local folder = game:GetService("ReplicatedStorage"):WaitForChild("Raytracer")
+local Config = require(folder:WaitForChild("Config"))
+local Tracer = require(folder:WaitForChild("Tracer"))
+local Core = require(folder:WaitForChild("Core"))
+local results = actor.Parent:WaitForChild("Results") :: BindableEvent
+
+local function byte(c: number): number
+	return math.floor(Core.linearToSrgb(Core.aces(c)) * 255 + 0.5)
+end
+
+actor:BindToMessage("Trace", function(id, env, cf: CFrame, tanY: number, character: Instance?, firstRow: number, step: number, tanX: number)
+	local w, h = Config.BlurWidth, Config.BlurHeight
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = if env.firstPerson and character then { character } else {}
+	env.params = params
+	task.desynchronize() -- the filter above must be set in serial
+
+	local rows = math.ceil((h - firstRow) / step)
+	local out = buffer.create(rows * w * 8)
+	local origin = cf.Position
+	for row = 0, rows - 1 do
+		local j = firstRow + row * step
+		local ny = (1 - (j + 0.5) / h * 2) * tanY
+		for i = 0, w - 1 do
+			local ray = cf:VectorToWorldSpace(Vector3.new(((i + 0.5) / w * 2 - 1) * tanX, ny, -1))
+			local dir = ray.Unit
+			local at = (row * w + i) * 8
+			local from, hit = origin, nil
+			for _ = 1, 4 do
+				hit = workspace:Raycast(from, dir * Config.MaxDistance, env.params)
+				if not hit or hit.Instance:IsA("Terrain") or hit.Instance.Transparency < 0.999 then
+					break
+				end
+				from = hit.Position + dir * 0.01
+				hit = nil
+			end
+			if not hit then
+				continue -- sky: stays zero, the real sky shows through
+			end
+			-- reflective surfaces are drawn by Reflections; smearing them leaves stretched sky colours
+				local part = hit.Instance
+				local shiny = not part:IsA("Terrain") and (part.Transparency > 0.05 or part.Reflectance > 0.05
+					or hit.Material == Enum.Material.Glass or hit.Material == Enum.Material.Metal or hit.Material == Enum.Material.Foil)
+				if shiny or (character and hit.Instance:IsDescendantOf(character)) then
+				buffer.writeu8(out, at + 3, 2)
+				continue
+			end
+			local color = Tracer.preview(env, from, dir) * Config.Exposure
+			buffer.writeu8(out, at, byte(color.X))
+			buffer.writeu8(out, at + 1, byte(color.Y))
+			buffer.writeu8(out, at + 2, byte(color.Z))
+			buffer.writeu8(out, at + 3, 1)
+			buffer.writef32(out, at + 4, (hit.Position - origin).Magnitude / ray.Magnitude)
+		end
+	end
+	task.synchronize()
+	results:Fire(id, firstRow, step, out)
+end)
+
+local Blur = require(folder:WaitForChild("Blur"))
+local composed = actor.Parent:WaitForChild("Composed") :: BindableEvent
+local source: buffer? = nil
+
+actor:BindToMessage("Source", function(traced: buffer)
+	source = traced
+end)
+
+actor:BindToMessageParallel("Compose", function(id, firstRow: number, lastRow: number, tanX: number,
+	tanY: number, sourceCF: CFrame, nowCF: CFrame, beforeCF: CFrame)
+	if not source or firstRow > lastRow then
+		return
+	end
+	local w, h = Config.BlurWidth, Config.BlurHeight
+	local rows = buffer.create((lastRow - firstRow + 1) * w * 4)
+	local layers = buffer.create((lastRow - firstRow + 1) * w)
+	Blur.compose(source, rows, layers, w, h, firstRow, lastRow, tanX, tanY, sourceCF, nowCF, beforeCF,
+		Config.BlurTaps, Config.BlurMaxLength, Config.BlurOpacity, Config.BlurOverscan)
+	task.synchronize()
+	composed:Fire(id, firstRow, rows, layers)
+end)
+
+actor:SetAttribute("Ready", true)
+]]></string>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">4b290c8f637006efcb1ea43600000000</UniqueId>
+        </Properties>
+      </Item>
+      <Item class="LocalScript" referent="32">
+        <Properties>
+          <string name="Name">MotionBlur</string>
+          <BinaryString name="AttributesSerialize"></BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <bool name="Disabled">false</bool>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <ContentId name="LinkedSource">
+            <null>
+            </null>
+          </ContentId>
+          <token name="RunContext">0</token>
+          <bool name="DefinesCapabilities">false</bool>
+          <string name="ScriptGuid"></string>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <string name="Source"><![CDATA[--!native
+--!optimize 2
+-- Camera motion blur. Roblox does not let scripts read the screen, so a copy of the view is ray
+-- traced and smeared along each point's screen motion (both in parallel). The result is drawn on
+-- invisible floating parts at several depths, so nearer walls cover the blur behind them.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local AssetService = game:GetService("AssetService")
+local Lighting = game:GetService("Lighting")
+
+local folder = game:GetService("ReplicatedStorage"):WaitForChild("Raytracer")
+local Config = require(folder:WaitForChild("Config"))
+if not Config.MotionBlur then
+	return
+end
+local Blur = require(folder:WaitForChild("Blur"))
+local Tracer = require(folder:WaitForChild("Tracer"))
+
+local player = Players.LocalPlayer
+local w, h = Config.BlurWidth, Config.BlurHeight
+local SOFT_SIZE = 2 -- Roblox blur layered under the traced streaks
+
+local planes = {}
+for k, distance in Blur.Planes do
+	local ok, image = pcall(function()
+		return AssetService:CreateEditableImage({ Size = Vector2.new(w, h) })
+	end)
+	if not ok or not image then
+		warn("[MotionBlur] EditableImage unavailable:", image)
+		return
+	end
+	local part = Instance.new("Part")
+	part.Name = "MotionBlurPlane" .. k
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
+	part.CastShadow = false
+	part.Transparency = 1
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Back -- the face turned towards the camera
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(w, h)
+	gui.LightInfluence = 0
+	gui.MaxDistance = 1000
+	gui.Enabled = false
+	local label = Instance.new("ImageLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.ImageContent = Content.fromObject(image)
+	label.Parent = gui
+	gui.Parent = part
+	planes[k] = { part = part, gui = gui, label = label, image = image, distance = distance,
+		pixels = buffer.create(w * h * 4) }
+end
+
+local soft = Instance.new("BlurEffect")
+soft.Name = "MotionBlurSoft"
+soft.Enabled = false
+soft.Parent = Lighting
+
+local pool = Instance.new("Folder")
+pool.Name = "BlurActors"
+local results = Instance.new("BindableEvent")
+results.Name = "Results"
+results.Parent = pool
+local composed = Instance.new("BindableEvent")
+composed.Name = "Composed"
+composed.Parent = pool
+pool.Parent = script.Parent
+local template = script.Parent:WaitForChild("BlurWorker")
+local actors = {}
+for i = 1, Config.BlurWorkers do
+	local actor = Instance.new("Actor")
+	local worker = template:Clone()
+	worker.Disabled = false
+	worker.Parent = actor
+	actor.Parent = pool
+	actors[i] = actor
+end
+
+local terrain = {}
+for _, material in Enum.Material:GetEnumItems() do
+	local found, color = pcall(workspace.Terrain.GetMaterialColor, workspace.Terrain, material)
+	if found then
+		terrain[material.Name] = Tracer.toLinear(color)
+	end
+end
+terrain.Water = Tracer.toLinear(workspace.Terrain.WaterColor)
+
+local function environment(firstPerson: boolean)
+	local sunDir = Lighting:GetSunDirection()
+	local day = math.clamp(sunDir.Y * 4, 0, 1)
+	return {
+		sunDir = sunDir,
+		sunColor = Vector3.new(1, 0.95, 0.88) * (Config.SunStrength * day),
+		zenith = Vector3.new(0.12, 0.27, 0.65) * (0.03 + 0.97 * day),
+		horizon = Vector3.new(0.55, 0.68, 0.85) * (0.05 + 0.95 * day),
+		ground = Vector3.new(0.1, 0.09, 0.07) * (0.05 + 0.95 * day),
+		terrain = terrain,
+		firstPerson = firstPerson,
+	}
+end
+
+local haveSource = false
+local sourceCF, sourceTime = CFrame.identity, 0
+local incoming = buffer.create(w * h * 8)
+local request, waiting, requestCF, requestTime = 0, 0, CFrame.identity, 0
+local frame, composing, composeSent = 0, 0, 0
+local pixels = buffer.create(w * h * 4)
+local layers = buffer.create(w * h)
+local previous: CFrame? = nil
+local spin, velocity, fade = Vector3.zero, Vector3.zero, 0
+
+local function hide()
+	frame += 1 -- drop composes still in flight
+	composing = 0
+	soft.Enabled = false
+	for _, plane in planes do
+		plane.gui.Enabled = false
+	end
+end
+
+results.Event:Connect(function(id, firstRow, step, rows)
+	if id ~= request or waiting == 0 then
+		return
+	end
+	for row = 0, buffer.len(rows) // (w * 8) - 1 do
+		buffer.copy(incoming, (firstRow + row * step) * w * 8, rows, row * w * 8, w * 8)
+	end
+	waiting -= 1
+	if waiting == 0 then
+		haveSource, sourceCF, sourceTime = true, requestCF, requestTime
+		for _, actor in actors do
+			actor:SendMessage("Source", incoming)
+		end
+	end
+end)
+
+composed.Event:Connect(function(id, firstRow, rows, rowLayers)
+	if id ~= frame or composing == 0 then
+		return
+	end
+	buffer.copy(pixels, firstRow * w * 4, rows)
+	buffer.copy(layers, firstRow * w, rowLayers)
+	composing -= 1
+	if composing > 0 then
+		return
+	end
+	local used = {}
+	for i = 0, w * h - 1 do
+		local rgba = buffer.readu32(pixels, i * 4)
+		local layer = buffer.readu8(layers, i) + 1
+		if rgba >= 0x1000000 then
+			used[layer] = true
+		end
+		local clear = bit32.band(rgba, 0xFFFFFF)
+		for k, plane in planes do
+			buffer.writeu32(plane.pixels, i * 4, if k == layer then rgba else clear)
+		end
+	end
+	for k, plane in planes do
+		if used[k] then
+			plane.image:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), plane.pixels)
+		end
+		plane.label.ImageTransparency = 1 - fade
+		plane.gui.Enabled = used[k] == true
+	end
+end)
+
+for _, actor in actors do
+	while not actor:GetAttribute("Ready") do
+		task.wait()
+	end
+end
+
+local function ramp(value: number, from: number): number
+	return math.clamp((value - from) / from, 0, 1) -- full at twice the threshold
+end
+
+RunService:BindToRenderStep("MotionBlur", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	local camera = workspace.CurrentCamera
+	local cf = camera.CFrame
+	local tanY = math.tan(math.rad(camera.FieldOfView) / 2)
+	local tanX = tanY * camera.ViewportSize.X / camera.ViewportSize.Y
+	-- keep the planes filling the screen
+	for _, plane in planes do
+		local d = plane.distance
+		plane.part.Size = Vector3.new(2 * d * tanX, 2 * d * tanY, 0.001)
+		plane.part.CFrame = cf * CFrame.new(0, 0, -d)
+		if plane.part.Parent ~= camera then
+			plane.part.Parent = camera
+		end
+	end
+
+	local last = previous
+	previous = cf
+	if not last or dt <= 0 then
+		return
+	end
+	local axis, turn = last:ToObjectSpace(cf):ToAxisAngle()
+	local moved = cf.Position - last.Position
+	-- a cut or teleport is not motion
+	if turn > 1 or moved.Magnitude > 30 then
+		spin, velocity, fade, haveSource, waiting = Vector3.zero, Vector3.zero, 0, false, 0
+		hide()
+		return
+	end
+	local smooth = 1 - math.exp(-18 * dt)
+	spin = spin:Lerp(axis * (turn / dt), smooth)
+	velocity = velocity:Lerp(moved / dt, smooth)
+	local target = math.max(ramp(spin.Magnitude, Config.BlurMinTurn), ramp(velocity.Magnitude, Config.BlurMinSpeed))
+	fade += (target - fade) * (1 - math.exp(-12 * dt))
+	if target == 0 and fade < 0.03 then
+		hide()
+		return
+	end
+	soft.Size = SOFT_SIZE * fade
+	soft.Enabled = true
+
+	local now = os.clock()
+	if now - requestTime >= 1 / Config.BlurSourceRate and (waiting == 0 or now - requestTime > 0.5) then
+		request += 1
+		waiting, requestCF, requestTime = #actors, cf, now
+		local character = player.Character
+		local head = character and character:FindFirstChild("Head")
+		local env = environment(head ~= nil and (head.Position - cf.Position).Magnitude < 1.5)
+		for i, actor in actors do
+			actor:SendMessage("Trace", request, env, cf, tanY * Config.BlurOverscan, character, i - 1, #actors,
+				tanX * Config.BlurOverscan)
+		end
+	end
+
+	if not haveSource or now - sourceTime > 0.4 then
+		for _, plane in planes do
+			plane.gui.Enabled = false
+		end
+		return
+	end
+	if composing > 0 and now - composeSent < 0.2 then
+		return
+	end
+	local before = cf - velocity * Config.BlurExposure
+	if spin.Magnitude > 1e-3 then
+		before *= CFrame.fromAxisAngle(spin.Unit, -spin.Magnitude * Config.BlurExposure)
+	end
+	frame += 1
+	composing, composeSent = #actors, now
+	local band = math.ceil(h / #actors)
+	for i, actor in actors do
+		actor:SendMessage("Compose", frame, (i - 1) * band, math.min(i * band, h) - 1, tanX, tanY,
+			sourceCF, cf, before)
+	end
+end)
+]]></string>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">13a98dd508f2c0ffcb1ea43600000001</UniqueId>
+        </Properties>
+      </Item>
+      <Item class="LocalScript" referent="33">
+        <Properties>
+          <string name="Name">ReflectionWorker</string>
+          <BinaryString name="AttributesSerialize"></BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <bool name="Disabled">false</bool>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <ContentId name="LinkedSource">
+            <null>
+            </null>
+          </ContentId>
+          <token name="RunContext">0</token>
+          <bool name="DefinesCapabilities">false</bool>
+          <string name="ScriptGuid"></string>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <string name="Source"><![CDATA[--!native
+--!optimize 2
+-- Shades some rows of one reflective surface (a ball, or one face of a block)
+local actor = script:GetActor()
+if not actor then
+	return
+end
+
+local folder = game:GetService("ReplicatedStorage"):WaitForChild("Raytracer")
+local Config = require(folder:WaitForChild("Config"))
+local Tracer = require(folder:WaitForChild("Tracer"))
+local Core = require(folder:WaitForChild("Core"))
+local results = actor.Parent:WaitForChild("Results") :: BindableEvent
+
+local function byte(c: number): number
+	return math.floor(math.clamp(Core.linearToSrgb(Core.aces(c * Config.Exposure)), 0, 1) * 255 + 0.5)
+end
+
+local function reflect(d: Vector3, n: Vector3): Vector3
+	return d - n * (2 * d:Dot(n))
+end
+
+local function refract(d: Vector3, n: Vector3, eta: number): Vector3?
+	local c = -d:Dot(n)
+	local k = 1 - eta * eta * (1 - c * c)
+	if k < 0 then
+		return nil
+	end
+	return (d * eta + n * (eta * c - math.sqrt(k))).Unit
+end
+
+-- linear colour and opacity of the surface at point p with normal n, seen along d
+local function shade(env, job, p: Vector3, n: Vector3, d: Vector3): (Vector3, number)
+	local cos = math.clamp(-d:Dot(n), 0, 1)
+	local seen = Tracer.preview(env, p + n * 0.02, reflect(d, n).Unit)
+	if job.glass then
+		local f = Core.schlick(Core.f0FromIor(job.ior), cos)
+		if not job.center then
+			-- flat pane: Roblox already shows what is behind, add the reflection on top
+			return seen, math.clamp(f ^ 0.6, 0, 1)
+		end
+		-- solid ball: bend the ray in, across, and out again
+		local inside = refract(d, n, 1 / job.ior) or d
+		local exit = p - inside * (2 * (p - job.center):Dot(inside))
+		local out = (exit - job.center).Unit
+		local leaving = refract(inside, -out, job.ior)
+		if not leaving then
+			-- total internal reflection
+			inside = reflect(inside, out)
+			exit = exit - inside * (2 * (exit - job.center):Dot(inside))
+			out = (exit - job.center).Unit
+			leaving = refract(inside, -out, job.ior) or inside
+		end
+		local behind = Tracer.preview(env, exit + out * 0.02, leaving)
+		behind *= Vector3.one:Lerp(job.albedo, 0.35)
+		return behind:Lerp(seen, f), 1
+	end
+	if job.metal then
+		local tint = job.albedo:Lerp(Vector3.one, (1 - cos) ^ 5)
+		local flat = job.albedo * env.horizon
+		local color = (seen * tint):Lerp(flat, job.rough * 0.6)
+		return color, if job.center then 1 else math.clamp(1 - job.rough * 1.5, 0, 1)
+	end
+	-- coated surface with Reflectance
+	return seen, math.clamp(job.reflectance + (1 - job.reflectance) * (1 - cos) ^ 5, 0, 1)
+end
+
+actor:BindToMessageParallel("Shade", function(id, env, job, firstRow: number, step: number)
+	env.params = RaycastParams.new()
+	local w, h = job.w, job.h
+	local rows = math.ceil((h - firstRow) / step)
+	local out = buffer.create(rows * w * 4)
+	for row = 0, rows - 1 do
+		local y = firstRow + row * step
+		for x = 0, w - 1 do
+			local u, v = (x + 0.5) / w - 0.5, (y + 0.5) / h - 0.5
+			local p, n, d = nil, nil, nil
+			if job.center then
+				-- the atlas holds six cube faces side by side, wrapped onto the ball
+				local face = job.faces[x // job.h + 1]
+				local a, b = (x % job.h + 0.5) / job.h * 2 - 1, (y + 0.5) / h * 2 - 1
+				n = (face[1] + face[2] * a - face[3] * b).Unit
+				p = job.center + n * job.radius
+				d = (p - job.eye).Unit
+				if d:Dot(n) > 0.5 then
+					p = nil -- far side, cannot be seen
+				end
+			else
+				p = job.plane + job.right * u + job.up * v
+				n = job.normal
+				d = (p - job.eye).Unit
+			end
+			if p then
+				local color, alpha = shade(env, job, p, n, d)
+				local at = (row * w + x) * 4
+				buffer.writeu8(out, at, byte(color.X))
+				buffer.writeu8(out, at + 1, byte(color.Y))
+				buffer.writeu8(out, at + 2, byte(color.Z))
+				buffer.writeu8(out, at + 3, math.floor(alpha * 255 + 0.5))
+			end
+		end
+	end
+	task.synchronize()
+	results:Fire(id, firstRow, step, out)
+end)
+
+actor:SetAttribute("Ready", true)
+]]></string>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">193d955f0f01c12acb1eaa9e00000000</UniqueId>
+        </Properties>
+      </Item>
+      <Item class="LocalScript" referent="34">
+        <Properties>
+          <string name="Name">Reflections</string>
+          <BinaryString name="AttributesSerialize"></BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <bool name="Disabled">false</bool>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <ContentId name="LinkedSource">
+            <null>
+            </null>
+          </ContentId>
+          <token name="RunContext">0</token>
+          <bool name="DefinesCapabilities">false</bool>
+          <string name="ScriptGuid"></string>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <string name="Source"><![CDATA[--!native
+--!optimize 2
+-- Live ray traced reflections and refraction on glass, metal and reflective parts (balls and blocks).
+-- Balls are drawn on a BillboardGui and block faces on SurfaceGuis, so they stay stuck to the object.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local AssetService = game:GetService("AssetService")
+local Lighting = game:GetService("Lighting")
+
+local folder = game:GetService("ReplicatedStorage"):WaitForChild("Raytracer")
+local Config = require(folder:WaitForChild("Config"))
+if Config.Reflections == false then
+	return
+end
+local Tracer = require(folder:WaitForChild("Tracer"))
+
+local MAX_OBJECTS, RANGE, RESOLUTION, WORKERS = 10, 150, 128, 6
+local FACES = {
+	{ Enum.NormalId.Front, Vector3.new(0, 0, -1), Vector3.new(-1, 0, 0), Vector3.new(0, -1, 0) },
+	{ Enum.NormalId.Back, Vector3.new(0, 0, 1), Vector3.new(1, 0, 0), Vector3.new(0, -1, 0) },
+	{ Enum.NormalId.Right, Vector3.new(1, 0, 0), Vector3.new(0, 0, -1), Vector3.new(0, -1, 0) },
+	{ Enum.NormalId.Left, Vector3.new(-1, 0, 0), Vector3.new(0, 0, 1), Vector3.new(0, -1, 0) },
+	{ Enum.NormalId.Top, Vector3.new(0, 1, 0), Vector3.new(0, 0, -1), Vector3.new(1, 0, 0) },
+	{ Enum.NormalId.Bottom, Vector3.new(0, -1, 0), Vector3.new(0, 0, -1), Vector3.new(-1, 0, 0) },
+}
+
+local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+local function isGlass(part): boolean
+	return part.Material == Enum.Material.Glass or part.Material == Enum.Material.Ice or part.Transparency > 0.05
+end
+local function isMetal(part): boolean
+	local m = part.Material
+	local rough = part:GetAttribute("Roughness")
+	return m == Enum.Material.Metal or m == Enum.Material.Foil or m == Enum.Material.DiamondPlate
+		or (rough ~= nil and rough < 0.2)
+end
+local function reflective(part): boolean
+	if not part:IsA("Part") or part.Transparency >= 0.999 then
+		return false
+	end
+	if part.Shape ~= Enum.PartType.Ball and part.Shape ~= Enum.PartType.Block then
+		return false
+	end
+	local model = part:FindFirstAncestorOfClass("Model")
+	if model and model:FindFirstChildOfClass("Humanoid") then
+		return false
+	end
+	return isGlass(part) or isMetal(part) or part.Reflectance > 0.05
+end
+
+local parts = {}
+for _, d in workspace:GetDescendants() do
+	if d:IsA("Part") then
+		parts[d] = true
+	end
+end
+workspace.DescendantAdded:Connect(function(d)
+	if d:IsA("Part") then
+		parts[d] = true
+	end
+end)
+workspace.DescendantRemoving:Connect(function(d)
+	parts[d] = nil
+end)
+
+local ids, nextId = setmetatable({}, { __mode = "k" }), 0
+local function id(part): string
+	if not ids[part] then
+		nextId += 1
+		ids[part] = tostring(nextId)
+	end
+	return ids[part]
+end
+
+local surfaces = {} -- key -> surface
+local order = {}
+
+local function remove(key)
+	local s = surfaces[key]
+	s.gui:Destroy()
+	s.image:Destroy()
+	surfaces[key] = nil
+end
+
+local TILES, TEXELS = 6, 12 -- tiles along each cube face, image pixels along each tile
+local BALL_FACES = { -- outward, right, up
+	{ Vector3.zAxis, Vector3.xAxis, Vector3.yAxis },
+	{ -Vector3.zAxis, -Vector3.xAxis, Vector3.yAxis },
+	{ Vector3.xAxis, -Vector3.zAxis, Vector3.yAxis },
+	{ -Vector3.xAxis, Vector3.zAxis, Vector3.yAxis },
+	{ Vector3.yAxis, Vector3.xAxis, -Vector3.zAxis },
+	{ -Vector3.yAxis, Vector3.xAxis, Vector3.zAxis },
+}
+
+local function ballRadius(part): number
+	return math.min(part.Size.X, part.Size.Y, part.Size.Z) / 2
+end
+
+local function imageLabel(image, gui)
+	local label = Instance.new("ImageLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.ImageContent = Content.fromObject(image)
+	label.Parent = gui
+	return label
+end
+
+local function surfaceGui(face, w: number, h: number)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(w, h)
+	gui.LightInfluence = 0
+	gui.ResetOnSpawn = false
+	gui.Name = "Reflection"
+	gui.Enabled = false
+	return gui
+end
+
+-- move the tiles onto the ball; they keep world axes, so the camera never affects their shape
+local function place(s)
+	local center, radius = s.part.Position, ballRadius(s.part)
+	for _, tile in s.tiles do
+		local f, i, j = BALL_FACES[tile.face], tile.i, tile.j
+		local function dir(a: number, b: number): Vector3
+			return (f[1] + f[2] * (a / TILES * 2 - 1) - f[3] * (b / TILES * 2 - 1)).Unit
+		end
+		local n = dir(i + 0.5, j + 0.5)
+		local right = f[3]:Cross(n).Unit
+		local up = n:Cross(right)
+		local out = radius * 1.012 -- just outside the ball, so its own material never pokes through
+		local function flat(a: number, b: number): Vector3
+			local d = dir(a, b)
+			return d * (out / d:Dot(n))
+		end
+		local width = math.abs((flat(i + 1, j + 0.5) - flat(i, j + 0.5)):Dot(right))
+		local height = math.abs((flat(i + 0.5, j + 1) - flat(i + 0.5, j)):Dot(up))
+		tile.part.Size = Vector3.new(width * 1.04, height * 1.04, 0.001)
+		tile.part.CFrame = CFrame.fromMatrix(center + n * out, right, up, n)
+	end
+	s.placed = s.part.CFrame
+end
+
+local function add(part, face, w: number, h: number)
+	local ok, image = pcall(function()
+		return AssetService:CreateEditableImage({ Size = Vector2.new(w, h) })
+	end)
+	if not ok or not image then
+		return nil
+	end
+	local s = { part = part, face = face, image = image, w = w, h = h, time = 0, guis = {} }
+	if face then
+		local gui = surfaceGui(face[1], w, h)
+		gui.ZOffset = 2
+		gui.Adornee = part
+		imageLabel(image, gui)
+		gui.Parent = playerGui
+		s.gui, s.guis[1] = gui, gui
+		return s
+	end
+	s.gui = Instance.new("Folder")
+	s.gui.Name = "ReflectionShell"
+	s.tiles = {}
+	for f = 1, 6 do
+		for i = 0, TILES - 1 do
+			for j = 0, TILES - 1 do
+				local tile = Instance.new("Part")
+				tile.Anchored, tile.CanCollide, tile.CanQuery, tile.CanTouch = true, false, false, false
+				tile.CastShadow = false
+				tile.Transparency = 1
+				local gui = surfaceGui(Enum.NormalId.Back, TEXELS, TEXELS)
+				local label = imageLabel(image, gui)
+				label.ImageRectOffset = Vector2.new(((f - 1) * TILES + i) * TEXELS, j * TEXELS)
+				label.ImageRectSize = Vector2.new(TEXELS, TEXELS)
+				gui.Parent = tile
+				tile.Parent = s.gui
+				table.insert(s.tiles, { part = tile, face = f, i = i, j = j })
+				table.insert(s.guis, gui)
+			end
+		end
+	end
+	place(s)
+	s.gui.Parent = workspace.CurrentCamera
+	return s
+end
+
+-- pick the objects that look biggest on screen
+local function refresh()
+	local camera = workspace.CurrentCamera
+	local eye = camera.CFrame.Position
+	local found = {}
+	for part in parts do
+		if reflective(part) then
+			local offset = part.Position - eye
+			local reach = part.Size.Magnitude / 2
+			if offset.Magnitude < RANGE and (offset:Dot(camera.CFrame.LookVector) > -reach or offset.Magnitude < reach + 25) then -- keep nearby ones ready
+				table.insert(found, { part = part, score = reach / math.max(offset.Magnitude, 1) })
+			end
+		end
+	end
+	table.sort(found, function(a, b)
+		return a.score > b.score
+	end)
+	local wanted = {}
+	for i = 1, math.min(#found, MAX_OBJECTS) do
+		local part = found[i].part
+		if part.Shape == Enum.PartType.Ball then
+			local key = id(part)
+			wanted[key] = true
+			surfaces[key] = surfaces[key] or add(part, nil, TILES * TEXELS * 6, TILES * TEXELS)
+		else
+			for n, face in FACES do
+				local normal = part.CFrame:VectorToWorldSpace(face[2])
+				local center = part.CFrame:PointToWorldSpace(face[2] * part.Size / 2)
+				if (eye - center):Dot(normal) > 0 then
+					local a, b = math.abs(face[3]:Dot(part.Size)), math.abs(face[4]:Dot(part.Size))
+					local scale = RESOLUTION / math.max(a, b)
+					local key = id(part) .. "_" .. n
+					wanted[key] = true
+					surfaces[key] = surfaces[key]
+						or add(part, face, math.max(math.floor(a * scale), 8), math.max(math.floor(b * scale), 8))
+				end
+			end
+		end
+	end
+	for key in surfaces do
+		if not wanted[key] then
+			remove(key)
+		end
+	end
+	table.clear(order)
+	for key in surfaces do
+		table.insert(order, key)
+	end
+end
+
+local pool = Instance.new("Folder")
+pool.Name = "ReflectionActors"
+local results = Instance.new("BindableEvent")
+results.Name = "Results"
+results.Parent = pool
+pool.Parent = script.Parent
+local template = script.Parent:WaitForChild("ReflectionWorker")
+local actors = {}
+for i = 1, WORKERS do
+	local actor = Instance.new("Actor")
+	local worker = template:Clone()
+	worker.Disabled = false
+	worker.Parent = actor
+	actor.Parent = pool
+	actors[i] = actor
+end
+
+local terrain = {}
+for _, material in Enum.Material:GetEnumItems() do
+	local found, color = pcall(workspace.Terrain.GetMaterialColor, workspace.Terrain, material)
+	if found then
+		terrain[material.Name] = Tracer.toLinear(color)
+	end
+end
+terrain.Water = Tracer.toLinear(workspace.Terrain.WaterColor)
+
+local function environment()
+	local sunDir = Lighting:GetSunDirection()
+	local day = math.clamp(sunDir.Y * 4, 0, 1)
+	return {
+		sunDir = sunDir,
+		sunColor = Vector3.new(1, 0.95, 0.88) * (Config.SunStrength * day),
+		zenith = Vector3.new(0.12, 0.27, 0.65) * (0.03 + 0.97 * day),
+		horizon = Vector3.new(0.55, 0.68, 0.85) * (0.05 + 0.95 * day),
+		ground = Vector3.new(0.1, 0.09, 0.07) * (0.05 + 0.95 * day),
+		terrain = terrain,
+	}
+end
+
+local request, waiting, sent = 0, 0, 0
+local current, currentKey = nil, nil
+local image = nil -- buffer being filled
+
+-- gentle 3x3 smoothing to hide the low resolution. Alpha is left alone so edges stay covering
+local function soften(source: buffer, w: number, h: number): buffer
+	local out = buffer.create(w * h * 4)
+	buffer.copy(out, 0, source)
+	for y = 0, h - 1 do
+		for x = 0, w - 1 do
+			local at = (y * w + x) * 4
+			if buffer.readu8(source, at + 3) > 0 then
+				local r, g, b, total = 0, 0, 0, 0
+				for j = math.max(y - 1, 0), math.min(y + 1, h - 1) do
+					for i = math.max(x - 1, 0), math.min(x + 1, w - 1) do
+						local from = (j * w + i) * 4
+						local weight = (if i == x then 2 else 1) * (if j == y then 2 else 1) * buffer.readu8(source, from + 3)
+						r += buffer.readu8(source, from) * weight
+						g += buffer.readu8(source, from + 1) * weight
+						b += buffer.readu8(source, from + 2) * weight
+						total += weight
+					end
+				end
+				buffer.writeu8(out, at, r / total + 0.5)
+				buffer.writeu8(out, at + 1, g / total + 0.5)
+				buffer.writeu8(out, at + 2, b / total + 0.5)
+			end
+		end
+	end
+	return out
+end
+
+results.Event:Connect(function(job, firstRow, step, rows)
+	if job ~= request or waiting == 0 then
+		return
+	end
+	local w = current.w
+	for row = 0, buffer.len(rows) // (w * 4) - 1 do
+		buffer.copy(image, (firstRow + row * step) * w * 4, rows, row * w * 4, w * 4)
+	end
+	waiting -= 1
+	if waiting == 0 and surfaces[currentKey] == current then
+		current.image:WritePixelsBuffer(Vector2.zero, Vector2.new(w, current.h), soften(image, w, current.h))
+		if not current.ready then
+			current.ready = true
+			for _, gui in current.guis do
+				gui.Enabled = true
+			end
+		end
+	end
+end)
+
+for _, actor in actors do
+	while not actor:GetAttribute("Ready") do
+		task.wait()
+	end
+end
+
+local function jobFor(s, camera)
+	local part = s.part
+	local eye = camera.CFrame.Position
+	local glass = isGlass(part)
+	local job = {
+		w = s.w, h = s.h, eye = eye, glass = glass, metal = not glass and isMetal(part),
+		albedo = Tracer.toLinear(part.Color), reflectance = part.Reflectance,
+		rough = part:GetAttribute("Roughness") or (if part.Material == Enum.Material.Foil then 0.15 else 0.3),
+		ior = part:GetAttribute("IOR") or 1.5,
+	}
+	if s.face then
+		local face, cf = s.face, part.CFrame
+		job.plane = cf:PointToWorldSpace(face[2] * part.Size / 2)
+		job.normal = cf:VectorToWorldSpace(face[2])
+		job.right = cf:VectorToWorldSpace(face[3]) * math.abs(face[3]:Dot(part.Size))
+		job.up = cf:VectorToWorldSpace(face[4]) * math.abs(face[4]:Dot(part.Size)) -- points down the canvas
+	else
+		job.center, job.radius, job.faces = part.Position, ballRadius(part) * 1.012, BALL_FACES
+	end
+	return job
+end
+
+local nextRefresh, index = 0, 0
+RunService.Heartbeat:Connect(function()
+	for _, ball in surfaces do
+		if ball.tiles and ball.placed ~= ball.part.CFrame then
+			place(ball)
+		end
+	end
+	local now = os.clock()
+	if now >= nextRefresh then
+		nextRefresh = now + 0.5
+		refresh()
+	end
+	if waiting > 0 and now - sent < 0.5 then
+		return
+	end
+	-- rest while motion blur is showing: less work, and only one image can update per frame anyway
+	local blurring = Lighting:FindFirstChild("MotionBlurSoft")
+	if blurring and blurring.Enabled then
+		return
+	end
+	local camera = workspace.CurrentCamera
+	for _ = 1, #order do
+		index = index % #order + 1
+		local key = order[index]
+		local s = surfaces[key]
+		-- retrace after the view or object moves, otherwise only now and then
+		if s and (s.seen ~= camera.CFrame.Position or s.at ~= s.part.CFrame or now - s.time > 1.5) then
+			local job = jobFor(s, camera)
+			if job then
+				s.seen, s.at, s.time = camera.CFrame.Position, s.part.CFrame, now
+				request += 1
+				current, currentKey, waiting, sent = s, key, #actors, now
+				image = buffer.create(s.w * s.h * 4)
+				local env = environment()
+				for i, actor in actors do
+					actor:SendMessage("Shade", request, env, job, i - 1, #actors)
+				end
+				return
+			end
+		end
+	end
+end)
+]]></string>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">2696909aac14e06ccb1eaa9e00000001</UniqueId>
+        </Properties>
+      </Item>
     </Item>
-    <Item class="StarterCharacterScripts" referent="31">
+    <Item class="StarterCharacterScripts" referent="35">
       <Properties>
         <string name="Name">StarterCharacterScripts</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1696,7 +2686,7 @@ task.delay(3, setEnabled, true)
       </Properties>
     </Item>
   </Item>
-  <Item class="StarterPack" referent="32">
+  <Item class="StarterPack" referent="36">
     <Properties>
       <string name="Name">StarterPack</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1710,7 +2700,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000036d</UniqueId>
     </Properties>
   </Item>
-  <Item class="StarterGui" referent="33">
+  <Item class="StarterGui" referent="37">
     <Properties>
       <string name="Name">StarterGui</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1733,7 +2723,7 @@ task.delay(3, setEnabled, true)
       <token name="VirtualCursorMode">0</token>
     </Properties>
   </Item>
-  <Item class="LocalizationService" referent="34">
+  <Item class="LocalizationService" referent="38">
     <Properties>
       <string name="Name">LocalizationService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1747,7 +2737,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000370</UniqueId>
     </Properties>
   </Item>
-  <Item class="TeleportService" referent="35">
+  <Item class="TeleportService" referent="39">
     <Properties>
       <string name="Name">Teleport Service</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1761,7 +2751,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000374</UniqueId>
     </Properties>
   </Item>
-  <Item class="CollectionService" referent="36">
+  <Item class="CollectionService" referent="40">
     <Properties>
       <string name="Name">CollectionService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1775,7 +2765,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000346</UniqueId>
     </Properties>
   </Item>
-  <Item class="PhysicsService" referent="37">
+  <Item class="PhysicsService" referent="41">
     <Properties>
       <string name="Name">PhysicsService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1789,7 +2779,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000376</UniqueId>
     </Properties>
   </Item>
-  <Item class="InsertService" referent="38">
+  <Item class="InsertService" referent="42">
     <Properties>
       <string name="Name">InsertService</string>
       <bool name="AllowInsertFreeModels">false</bool>
@@ -1803,7 +2793,7 @@ task.delay(3, setEnabled, true)
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000379</UniqueId>
     </Properties>
-    <Item class="StringValue" referent="39">
+    <Item class="StringValue" referent="43">
       <Properties>
         <string name="Name">InsertionHash</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1819,7 +2809,7 @@ task.delay(3, setEnabled, true)
       </Properties>
     </Item>
   </Item>
-  <Item class="GamePassService" referent="40">
+  <Item class="GamePassService" referent="44">
     <Properties>
       <string name="Name">GamePassService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1833,7 +2823,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000037a</UniqueId>
     </Properties>
   </Item>
-  <Item class="Debris" referent="41">
+  <Item class="Debris" referent="45">
     <Properties>
       <string name="Name">Debris</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1848,7 +2838,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000037b</UniqueId>
     </Properties>
   </Item>
-  <Item class="CookiesService" referent="42">
+  <Item class="CookiesService" referent="46">
     <Properties>
       <string name="Name">CookiesService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1862,7 +2852,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000037c</UniqueId>
     </Properties>
   </Item>
-  <Item class="Selection" referent="43">
+  <Item class="Selection" referent="47">
     <Properties>
       <string name="Name">Selection</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1876,7 +2866,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000037d</UniqueId>
     </Properties>
   </Item>
-  <Item class="VRService" referent="44">
+  <Item class="VRService" referent="48">
     <Properties>
       <string name="Name">VRService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1895,7 +2885,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000381</UniqueId>
     </Properties>
   </Item>
-  <Item class="ContextActionService" referent="45">
+  <Item class="ContextActionService" referent="49">
     <Properties>
       <string name="Name">ContextActionService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1909,7 +2899,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000382</UniqueId>
     </Properties>
   </Item>
-  <Item class="ScriptService" referent="46">
+  <Item class="ScriptService" referent="50">
     <Properties>
       <string name="Name">Instance</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1923,7 +2913,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000383</UniqueId>
     </Properties>
   </Item>
-  <Item class="AssetService" referent="47">
+  <Item class="AssetService" referent="51">
     <Properties>
       <string name="Name">AssetService</string>
       <bool name="AllowInsertFreeAssets">true</bool>
@@ -1938,7 +2928,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000384</UniqueId>
     </Properties>
   </Item>
-  <Item class="TouchInputService" referent="48">
+  <Item class="TouchInputService" referent="52">
     <Properties>
       <string name="Name">TouchInputService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1952,7 +2942,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000386</UniqueId>
     </Properties>
   </Item>
-  <Item class="AvatarSettings" referent="49">
+  <Item class="AvatarSettings" referent="53">
     <Properties>
       <string name="Name">AvatarSettings</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1966,7 +2956,7 @@ task.delay(3, setEnabled, true)
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000038c</UniqueId>
     </Properties>
-    <Item class="AvatarRules" referent="50">
+    <Item class="AvatarRules" referent="54">
       <Properties>
         <string name="Name">DefaultAvatarRules</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1980,7 +2970,7 @@ task.delay(3, setEnabled, true)
         <BinaryString name="Tags"></BinaryString>
         <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ee2</UniqueId>
       </Properties>
-      <Item class="AvatarBodyRules" referent="51">
+      <Item class="AvatarBodyRules" referent="55">
         <Properties>
           <string name="Name">AvatarBodyRules</string>
           <token name="AppearanceMode">0</token>
@@ -2039,7 +3029,7 @@ task.delay(3, setEnabled, true)
           <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ee3</UniqueId>
         </Properties>
       </Item>
-      <Item class="AvatarCollisionRules" referent="52">
+      <Item class="AvatarCollisionRules" referent="56">
         <Properties>
           <string name="Name">AvatarCollisionRules</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2067,7 +3057,7 @@ task.delay(3, setEnabled, true)
           <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ee4</UniqueId>
         </Properties>
       </Item>
-      <Item class="AvatarAbilityRules" referent="53">
+      <Item class="AvatarAbilityRules" referent="57">
         <Properties>
           <string name="Name">AvatarAbilityRules</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2095,7 +3085,7 @@ task.delay(3, setEnabled, true)
           <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ee5</UniqueId>
         </Properties>
       </Item>
-      <Item class="AvatarAnimationRules" referent="54">
+      <Item class="AvatarAnimationRules" referent="58">
         <Properties>
           <string name="Name">AvatarAnimationRules</string>
           <token name="AnimationClipsMode">0</token>
@@ -2148,7 +3138,7 @@ task.delay(3, setEnabled, true)
           <int64 name="WaveEmoteOverride">-1</int64>
         </Properties>
       </Item>
-      <Item class="AvatarAccessoryRules" referent="55">
+      <Item class="AvatarAccessoryRules" referent="59">
         <Properties>
           <string name="Name">AvatarAccessoryRules</string>
           <token name="AccessoryMode">0</token>
@@ -2198,7 +3188,7 @@ task.delay(3, setEnabled, true)
           <int64 name="WaistAccessoryOverrideStorage">-1</int64>
         </Properties>
       </Item>
-      <Item class="AvatarClothingRules" referent="56">
+      <Item class="AvatarClothingRules" referent="60">
         <Properties>
           <string name="Name">AvatarClothingRules</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2257,7 +3247,7 @@ task.delay(3, setEnabled, true)
       </Item>
     </Item>
   </Item>
-  <Item class="LodDataService" referent="57">
+  <Item class="LodDataService" referent="61">
     <Properties>
       <string name="Name">Instance</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2271,7 +3261,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003be</UniqueId>
     </Properties>
   </Item>
-  <Item class="Packages" referent="58">
+  <Item class="Packages" referent="62">
     <Properties>
       <string name="Name">Packages</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2289,7 +3279,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000390</UniqueId>
     </Properties>
   </Item>
-  <Item class="GuidRegistryService" referent="59">
+  <Item class="GuidRegistryService" referent="63">
     <Properties>
       <string name="Name">GuidRegistryService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2303,7 +3293,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000391</UniqueId>
     </Properties>
   </Item>
-  <Item class="ConfigureServerService" referent="60">
+  <Item class="ConfigureServerService" referent="64">
     <Properties>
       <string name="Name">ConfigureServerService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2317,7 +3307,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">5c146097571060f00a7981d000000398</UniqueId>
     </Properties>
   </Item>
-  <Item class="DataStoreService" referent="61">
+  <Item class="DataStoreService" referent="65">
     <Properties>
       <string name="Name">DataStoreService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2333,7 +3323,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003bc</UniqueId>
     </Properties>
   </Item>
-  <Item class="HttpService" referent="62">
+  <Item class="HttpService" referent="66">
     <Properties>
       <string name="Name">HttpService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2348,7 +3338,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003b0</UniqueId>
     </Properties>
   </Item>
-  <Item class="Lighting" referent="63">
+  <Item class="Lighting" referent="67">
     <Properties>
       <string name="Name">Lighting</string>
       <Color3 name="Ambient">
@@ -2403,7 +3393,7 @@ task.delay(3, setEnabled, true)
       <string name="TimeOfDay">14:30:00</string>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003bd</UniqueId>
     </Properties>
-    <Item class="Sky" referent="64">
+    <Item class="Sky" referent="68">
       <Properties>
         <string name="Name">Sky</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2450,7 +3440,7 @@ task.delay(3, setEnabled, true)
         <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003cf</UniqueId>
       </Properties>
     </Item>
-    <Item class="SunRaysEffect" referent="65">
+    <Item class="SunRaysEffect" referent="69">
       <Properties>
         <string name="Name">SunRays</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2467,7 +3457,7 @@ task.delay(3, setEnabled, true)
         <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003d0</UniqueId>
       </Properties>
     </Item>
-    <Item class="Atmosphere" referent="66">
+    <Item class="Atmosphere" referent="70">
       <Properties>
         <string name="Name">Atmosphere</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2496,7 +3486,7 @@ task.delay(3, setEnabled, true)
         <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003d1</UniqueId>
       </Properties>
     </Item>
-    <Item class="BloomEffect" referent="67">
+    <Item class="BloomEffect" referent="71">
       <Properties>
         <string name="Name">Bloom</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2514,7 +3504,7 @@ task.delay(3, setEnabled, true)
         <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003d2</UniqueId>
       </Properties>
     </Item>
-    <Item class="DepthOfFieldEffect" referent="68">
+    <Item class="DepthOfFieldEffect" referent="72">
       <Properties>
         <string name="Name">DepthOfField</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2534,7 +3524,7 @@ task.delay(3, setEnabled, true)
       </Properties>
     </Item>
   </Item>
-  <Item class="ProximityPromptService" referent="69">
+  <Item class="ProximityPromptService" referent="73">
     <Properties>
       <string name="Name">ProximityPromptService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2551,7 +3541,7 @@ task.delay(3, setEnabled, true)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003bf</UniqueId>
     </Properties>
   </Item>
-  <Item class="ReplicatedStorage" referent="70">
+  <Item class="ReplicatedStorage" referent="74">
     <Properties>
       <string name="Name">ReplicatedStorage</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2564,7 +3554,7 @@ task.delay(3, setEnabled, true)
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000039a</UniqueId>
     </Properties>
-    <Item class="ModuleScript" referent="71">
+    <Item class="ModuleScript" referent="75">
       <Properties>
         <string name="Name">GameAudio</string>
         <BinaryString name="AttributesSerialize">AgAAABAAAABHYW1lQXVkaW9WZXJzaW9uBgAAAAAAABhADAAAAFNraWxsTGlicmFyeQIUAAAAZ2FtZS1hdWRpby9HYW1lQXVkaW8=</BinaryString>
@@ -3288,7 +4278,7 @@ return GameAudio
         <BinaryString name="Tags"></BinaryString>
         <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ef3</UniqueId>
       </Properties>
-      <Item class="Folder" referent="72">
+      <Item class="Folder" referent="76">
         <Properties>
           <string name="Name">Sounds</string>
           <BinaryString name="AttributesSerialize">AQAAAAwAAABTa2lsbExpYnJhcnkCFAAAAGdhbWUtYXVkaW8vR2FtZUF1ZGlv</BinaryString>
@@ -3312,7 +4302,7 @@ return GameAudio
         </Properties>
       </Item>
     </Item>
-    <Item class="Folder" referent="73">
+    <Item class="Folder" referent="77">
       <Properties>
         <string name="Name">Raytracer</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -3334,7 +4324,7 @@ return GameAudio
         <BinaryString name="Tags"></BinaryString>
         <UniqueId name="UniqueId">00000000000000000000000000000000</UniqueId>
       </Properties>
-      <Item class="ModuleScript" referent="74">
+      <Item class="ModuleScript" referent="78">
         <Properties>
           <string name="Name">Config</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -3358,7 +4348,8 @@ return GameAudio
 	},
 	DefaultPreset = 2,
 	Workers = 6,
-	BudgetSeconds = 0.004, -- trace time per worker per frame
+	BudgetSeconds = 0.004, -- trace time per worker per frame while refining
+	LoadBudgetSeconds = 0.012, -- larger budget until the lighting first appears
 	MaxSamples = 1024,
 	SettleSeconds = 0.2, -- camera must be still this long before tracing
 	MaxDistance = 2000,
@@ -3373,17 +4364,35 @@ return GameAudio
 	BlendEnd = 48,
 	Aperture = 0, -- studs; above 0 enables depth of field
 	FocusDistance = 30,
-	-- surface lighting
-	TexelsPerStud = 3,
-	MaxTile = 192, -- largest texture side for one face
+	-- surface lighting: Roblox draws materials, sunlight and sharp shadows,
+	-- the overlay only adds what Roblox lacks (occlusion, bounce light, neon light)
+	TexelsPerStud = 2.5,
+	PatchStuds = 16, -- large faces are split into patches this size
+	Range = 24, -- studs that occlusion, bounce and neon light reach
 	AtlasSize = 1024,
-	MaxFaces = 250,
-	BakePasses = 16,
+	MaxFaceTexels = 320, -- longest side of one face image
+	MaxPatches = 600,
+	Stages = { 2, 6, 16 }, -- the whole scene updates when every patch reaches a stage; last = BakePasses
+	FadeSeconds = 0.6,
+	BakePasses = 16, -- final quality
 	RaysPerPass = 6,
+	Bounces = 2,
 	ShadowSoftness = 0.04,
 	BounceStrength = 1,
-	ReflectStrength = 1,
-	Opacity = 0.93, -- below 1 lets a little of the part's material texture show
+	Strength = 1, -- overall strength of the overlay
+	-- camera motion blur
+	MotionBlur = true,
+	BlurWidth = 128,
+	BlurHeight = 72,
+	BlurWorkers = 6,
+	BlurSourceRate = 12, -- how often the traced copy of the view is refreshed per second
+	BlurExposure = 1 / 48, -- shutter time in seconds; longer gives longer streaks
+	BlurTaps = 6,
+	BlurOverscan = 1.15, -- the traced copy is this much wider than the screen, so its border stays out of view
+	BlurMaxLength = 0.04, -- longest streak as a share of screen width
+	BlurOpacity = 0.35,
+	BlurMinTurn = 4, -- radians per second before turning blurs
+	BlurMinSpeed = 70, -- studs per second before moving blurs (above walking speed)
 }
 ]]></string>
           <int64 name="SourceAssetId">-1</int64>
@@ -3391,7 +4400,7 @@ return GameAudio
           <UniqueId name="UniqueId">693c9c5ffc11c4e2cb1e93aa00000003</UniqueId>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="75">
+      <Item class="ModuleScript" referent="79">
         <Properties>
           <string name="Name">Core</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -3444,6 +4453,28 @@ function Core.ggxCosTheta(u: number, alpha: number): number
 	return math.sqrt((1 - u) / (1 + (alpha * alpha - 1) * u))
 end
 
+-- Alpha and colour that make an overlay turn the pixel `r` into `t` (display space, 0..1).
+-- Alpha is as low as possible so the material underneath stays visible.
+function Core.overlay(r1: number, r2: number, r3: number, t1: number, t2: number, t3: number): (number, number, number, number)
+	local function need(r: number, t: number): number
+		if t < r then
+			return (r - t) / r
+		elseif t > r then
+			return (t - r) / (1 - r)
+		end
+		return 0
+	end
+	local a = math.max(need(r1, t1), need(r2, t2), need(r3, t3))
+	if a < 1 / 512 then
+		return t1, t2, t3, 0
+	end
+	local keep = 1 - a
+	return math.clamp((t1 - r1 * keep) / a, 0, 1),
+		math.clamp((t2 - r2 * keep) / a, 0, 1),
+		math.clamp((t3 - r3 * keep) / a, 0, 1),
+		a
+end
+
 return Core
 ]]></string>
           <int64 name="SourceAssetId">-1</int64>
@@ -3451,7 +4482,7 @@ return Core
           <UniqueId name="UniqueId">66aace8a02074129cb1e93aa00000004</UniqueId>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="76">
+      <Item class="ModuleScript" referent="80">
         <Properties>
           <string name="Name">Tracer</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -3589,12 +4620,22 @@ end
 
 -- walk a refracted ray through a solid part and return where it leaves
 local function exitPart(part: BasePart, origin: Vector3, dir: Vector3, ior: number): (Vector3, Vector3)
-	local include = RaycastParams.new()
-	include.FilterType = Enum.RaycastFilterType.Include
-	include.FilterDescendantsInstances = { part }
 	local reach = part.Size.Magnitude + 1
 	for _ = 1, 4 do
-		local back = workspace:Raycast(origin + dir * reach, -dir * reach, include)
+		-- cast back towards the entry, stepping past other parts (no filter: unsafe to set in parallel)
+		local from, finish = origin + dir * reach, origin
+		local back: RaycastResult? = nil
+		for _ = 1, 8 do
+			local hit = workspace:Raycast(from, finish - from)
+			if not hit or hit.Instance == part then
+				back = hit
+				break
+			end
+			from = hit.Position - dir * 0.001
+			if (from - finish):Dot(dir) <= 0 then
+				break
+			end
+		end
 		if not back then
 			break
 		end
@@ -3755,7 +4796,7 @@ return Tracer
           <UniqueId name="UniqueId">63c6134fd85ec34bcb1e93aa00000005</UniqueId>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="77">
+      <Item class="ModuleScript" referent="81">
         <Properties>
           <string name="Name">Lightmap</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -3771,20 +4812,25 @@ return Tracer
           </BinaryString>
           <string name="Source"><![CDATA[--!native
 --!optimize 2
--- Lighting for one block face, stored as a texture overlay (shadow, occlusion, bounce, reflection)
+-- Indirect lighting for one patch of a block face, stored as a mostly transparent overlay.
+-- Each texel compares "open sky" lighting (what Roblox already draws) with the traced lighting
+-- (occlusion, multi bounce, neon area lights) and stores only the difference.
 local Core = require(script.Parent.Core)
 local Config = require(script.Parent.Config)
 local Tracer = require(script.Parent.Tracer)
 
 local Lightmap = {}
-local clamp, sqrt, max, cos, sin = math.clamp, math.sqrt, math.max, math.cos, math.sin
-local TAU = math.pi * 2
+local clamp, sqrt, max, min, cos, sin, abs = math.clamp, math.sqrt, math.max, math.min, math.cos, math.sin, math.abs
+local TAU, PI = math.pi * 2, math.pi
+local MARGIN = 2 -- extra texels sampled around a patch so neighbouring patches blur seamlessly
+local ZERO = Vector3.zero
+local rng = Random.new()
 
-local function visibility(env, origin: Vector3, dir: Vector3): number
-	local light = 1
+local function visibility(env, origin: Vector3, dir: Vector3, distance: number, target: Instance?): number
+	local light, travelled = 1, 0
 	for _ = 1, 4 do
-		local hit = workspace:Raycast(origin, dir * Config.MaxDistance, env.params)
-		if not hit then
+		local hit = workspace:Raycast(origin, dir * (distance - travelled), env.params)
+		if not hit or hit.Instance == target then
 			return light
 		end
 		local t = if hit.Instance:IsA("Terrain") then 0 else hit.Instance.Transparency
@@ -3792,27 +4838,32 @@ local function visibility(env, origin: Vector3, dir: Vector3): number
 			return 0
 		end
 		light *= t
+		travelled += (hit.Position - origin).Magnitude + 0.01
 		origin = hit.Position + dir * 0.01
+		if travelled >= distance then
+			return light
+		end
 	end
 	return 0
 end
 
 local function basis(n: Vector3)
-	local up = if math.abs(n.Y) < 0.99 then Vector3.yAxis else Vector3.xAxis
+	local up = if abs(n.Y) < 0.99 then Vector3.yAxis else Vector3.xAxis
 	local t = up:Cross(n).Unit
 	return t, n:Cross(t)
 end
 
-local function position(face, x: number, y: number): Vector3
-	return face.corner + face.u * ((x + 0.5) / face.w) + face.v * ((y + 0.5) / face.h) + face.n * 0.05
+local function hemisphere(n: Vector3, u1: number, u2: number): Vector3
+	local t, b = basis(n)
+	local r, a = sqrt(u1), u2 * TAU
+	return t * (r * cos(a)) + b * (r * sin(a)) + n * sqrt(max(0, 1 - u1))
 end
 
-function Lightmap.new(face)
-	local count = face.w * face.h
-	face.passes = 0
-	face.sun = table.create(count, 0) -- sun visibility
-	face.gi = table.create(count, Vector3.zero) -- light arriving from sky, bounces and neon
-	face.mirror = table.create(count, false)
+-- 1 nearby, fading smoothly to 0 at Range
+local function window(distance: number): number
+	local x = distance / Config.Range
+	local w = max(0, 1 - x * x * x * x)
+	return w * w
 end
 
 local function skyColor(env, dir: Vector3): Vector3
@@ -3822,100 +4873,197 @@ local function skyColor(env, dir: Vector3): Vector3
 	return env.ground
 end
 
-function Lightmap.sample(env, face, i: number)
-	local p = position(face, i % face.w, i // face.w)
-	local n, k = face.n, face.passes
-	-- rotate the sample pattern per texel: breaks up banding, the blur removes the grain
-	local turn = (i * 0.61803398875) % 1
-	if n:Dot(env.sunDir) > 0 then
-		local t, b = basis(env.sunDir)
-		local r, a = sqrt((k + 0.5) / Config.BakePasses) * Config.ShadowSoftness, (k * 0.381966 + turn) * TAU
-		local dir = (env.sunDir + t * (r * cos(a)) + b * (r * sin(a))).Unit
-		face.sun[i + 1] += visibility(env, p, dir)
+local function sunAt(env, p: Vector3, n: Vector3): Vector3
+	local ns = n:Dot(env.sunDir)
+	if ns <= 0 then
+		return ZERO
 	end
-	local t, b = basis(n)
-	local total = Vector3.zero
-	for j = 1, Config.RaysPerPass do
-		local s = k * Config.RaysPerPass + j
-		local u1, u2 = (0.5 + s * 0.754877666) % 1, (turn + s * 0.569840296) % 1
-		local r, a = sqrt(u1), u2 * TAU
-		local dir = t * (r * cos(a)) + b * (r * sin(a)) + n * sqrt(1 - u1)
-		local hit = workspace:Raycast(p, dir * Config.MaxDistance, env.params)
-		if not hit then
-			total += skyColor(env, dir)
+	return env.sunColor * (ns / PI * visibility(env, p, env.sunDir, Config.MaxDistance))
+end
+
+local FACE_AXES = { Vector3.xAxis, -Vector3.xAxis, Vector3.yAxis, -Vector3.yAxis, Vector3.zAxis, -Vector3.zAxis }
+
+-- light from neon parts, sampled directly (noise free compared with waiting for a ray to hit them)
+local function neonLight(env, p: Vector3, n: Vector3): Vector3
+	local total = ZERO
+	for _, lamp in env.emitters do
+		local offset = p - lamp.cframe.Position
+		if offset.Magnitude > Config.Range + lamp.size.Magnitude / 2 then
 			continue
+		end
+		local rel, half = lamp.cframe:PointToObjectSpace(p), lamp.size / 2
+		local areas, sum = {}, 0
+		for i, axis in FACE_AXES do
+			local facing = rel:Dot(axis) > abs(half:Dot(axis))
+			local area = if not facing then 0
+				elseif axis.X ~= 0 then lamp.size.Y * lamp.size.Z
+				elseif axis.Y ~= 0 then lamp.size.X * lamp.size.Z
+				else lamp.size.X * lamp.size.Y
+			areas[i] = area
+			sum += area
+		end
+		if sum <= 0 then
+			continue
+		end
+		local pick, index = rng:NextNumber() * sum, 1
+		while index < 6 and (areas[index] == 0 or pick > areas[index]) do
+			pick -= areas[index]
+			index += 1
+		end
+		local axis = FACE_AXES[index]
+		local jitter = Vector3.new(rng:NextNumber() * 2 - 1, rng:NextNumber() * 2 - 1, rng:NextNumber() * 2 - 1)
+		local point = lamp.cframe:PointToWorldSpace(half * (axis + jitter * (Vector3.one - axis:Abs())))
+		local delta = point - p
+		local distance = delta.Magnitude
+		local dir = delta / distance
+		local cosHere, cosLamp = n:Dot(dir), -lamp.cframe:VectorToWorldSpace(axis):Dot(dir)
+		if cosHere <= 0 or cosLamp <= 0 then
+			continue
+		end
+		local falloff = cosHere * cosLamp * sum / (PI * distance * distance + sum) * window(distance)
+		if falloff > 1e-4 then
+			total += lamp.radiance * (falloff * visibility(env, p, dir, distance, lamp.part))
+		end
+	end
+	return total
+end
+
+-- light arriving along one hemisphere ray
+local function gather(env, origin: Vector3, dir: Vector3): Vector3
+	local total, through = ZERO, Vector3.one
+	local open = skyColor(env, dir)
+	local weight = 1
+	for bounce = 1, Config.Bounces do
+		local hit = workspace:Raycast(origin, dir * (if bounce == 1 then Config.Range else Config.MaxDistance), env.params)
+		if not hit then
+			total += through * skyColor(env, dir)
+			break
 		end
 		local part = hit.Instance
-		if part:IsA("Terrain") then
+		if not part:IsA("Terrain") and part.Transparency >= 0.5 then
+			origin = hit.Position + dir * 0.05 -- glass lets the light through
 			continue
 		end
-		local albedo = Tracer.toLinear(part.Color)
-		if hit.Material == Enum.Material.Neon then
-			total += albedo * Config.EmissionStrength
-		else
-			local incoming = skyColor(env, hit.Normal) * 0.35
-			local ns = hit.Normal:Dot(env.sunDir)
-			if ns > 0 then
-				incoming += env.sunColor * (ns / math.pi * visibility(env, hit.Position + hit.Normal * 0.05, env.sunDir))
-			end
-			total += albedo * incoming * Config.BounceStrength
+		if bounce == 1 then
+			weight = window(hit.Distance)
 		end
+		if part:IsA("Terrain") or hit.Material == Enum.Material.Neon then
+			break -- neon is counted by neonLight
+		end
+		through *= Tracer.toLinear(part.Color) * Config.BounceStrength
+		local n = hit.Normal
+		origin = hit.Position + n * 0.05
+		total += through * (sunAt(env, origin, n) + neonLight(env, origin, n))
+		if bounce == Config.Bounces then
+			total += through * skyColor(env, n) * 0.5 -- stands in for the bounces not traced
+			break
+		end
+		dir = hemisphere(n, rng:NextNumber(), rng:NextNumber())
 	end
-	face.gi[i + 1] += total
+	return open:Lerp(total, weight)
 end
 
--- view dependent reflection for texel i
-function Lightmap.reflect(env, face, i: number, eye: Vector3)
-	local p = position(face, i % face.w, i // face.w)
-	local v = (eye - p).Unit
-	local cosV = face.n:Dot(v)
-	if cosV <= 0 then
-		face.mirror[i + 1] = false
+function Lightmap.size(face): number
+	return (face.w + MARGIN * 2) * (face.h + MARGIN * 2)
+end
+
+local function position(face, i: number): (Vector3, number, number)
+	local gw = face.w + MARGIN * 2
+	local x, y = i % gw - MARGIN, i // gw - MARGIN
+	return face.corner + face.u * ((x + 0.5) / face.w) + face.v * ((y + 0.5) / face.h) + face.n * 0.05, x, y
+end
+
+function Lightmap.new(face)
+	local count = Lightmap.size(face)
+	face.passes = 0
+	face.valid = table.create(count, false)
+	face.sun = table.create(count, 0) -- sun visibility
+	face.open = table.create(count, ZERO) -- light if nothing were in the way
+	face.lit = table.create(count, ZERO) -- traced sky and bounce light
+	face.neon = table.create(count, ZERO)
+end
+
+function Lightmap.sample(env, face, i: number)
+	local p, x, y = position(face, i)
+	local at = i + 1
+	if face.passes == 0 then
+		-- texels past the face edge or buried inside another part must not bleed into the blur
+		local outside = (face.edgeLeft and x < 0) or (face.edgeRight and x >= face.w)
+			or (face.edgeTop and y < 0) or (face.edgeBottom and y >= face.h)
+		face.valid[at] = not outside and #workspace:GetPartBoundsInRadius(p, 0.02, env.overlap) == 0
+	end
+	if not face.valid[at] then
 		return
 	end
-	local strength = Core.schlick(face.f0, cosV) * (1 - face.rough) * Config.ReflectStrength
-	local color = Tracer.preview(env, p, (face.n * (2 * cosV) - v).Unit) * Config.Exposure
-	face.mirror[i + 1] = { color, clamp(strength, 0, 0.85) }
+	local n, k = face.n, face.passes
+	-- interleaved gradient noise: neighbouring texels get well spread offsets, so the blur
+	-- removes the grain without leaving diagonal hatching
+	local turn1 = (52.9829189 * ((0.06711056 * x + 0.00583715 * y) % 1)) % 1
+	local turn2 = (52.9829189 * ((0.06711056 * (y + 47) + 0.00583715 * (x + 17)) % 1)) % 1
+	if n:Dot(env.sunDir) > 0 then
+		local t, b = basis(env.sunDir)
+		local r, a = sqrt((k + 0.5) / Config.BakePasses) * Config.ShadowSoftness, (k * 0.381966 + turn1) * TAU
+		local dir = (env.sunDir + t * (r * cos(a)) + b * (r * sin(a))).Unit
+		face.sun[at] += visibility(env, p, dir, Config.MaxDistance)
+	end
+	local open, lit = ZERO, ZERO
+	for j = 1, Config.RaysPerPass do
+		local s = k * Config.RaysPerPass + j
+		local dir = hemisphere(n, (turn1 + s * 0.754877666) % 1, (turn2 + s * 0.569840296) % 1)
+		open += skyColor(env, dir)
+		lit += gather(env, p, dir)
+	end
+	face.open[at] += open
+	face.lit[at] += lit
+	face.neon[at] += neonLight(env, p, n)
 end
 
-local function srgb(c: Vector3): (number, number, number)
+local function tone(c: Vector3): (number, number, number)
 	return Core.linearToSrgb(Core.aces(c.X)), Core.linearToSrgb(Core.aces(c.Y)), Core.linearToSrgb(Core.aces(c.Z))
 end
 
--- final surface colour as RGBA, plus a 1px gutter so atlas neighbours never bleed in
+-- overlay RGBA for the patch plus a 1px gutter taken from the real neighbouring texels
 function Lightmap.encode(env, face): buffer
 	local w, h = face.w, face.h
+	local gw, gh = w + MARGIN * 2, h + MARGIN * 2
 	local out = buffer.create((w + 2) * (h + 2) * 4)
 	local passes = max(face.passes, 1)
 	local rays = passes * Config.RaysPerPass
 	local ndl = max(face.n:Dot(env.sunDir), 0)
-	local alpha = Config.Opacity * 255
-	local radius = if face.passes < 4 then 2 else 1
+	local radius = if face.passes < Config.BakePasses then 2 else 1
 	for y = -1, h do
 		for x = -1, w do
-			local cx, cy = clamp(x, 0, w - 1), clamp(y, 0, h - 1)
-			local sun, gi, weight = 0, Vector3.zero, 0
+			local cx, cy = x + MARGIN, y + MARGIN
+			local sun, open, lit, neon, weight = 0, ZERO, ZERO, ZERO, 0
 			for oy = -radius, radius do
 				for ox = -radius, radius do
-					local i = clamp(cy + oy, 0, h - 1) * w + clamp(cx + ox, 0, w - 1) + 1
-					local k = (radius + 1 - math.abs(ox)) * (radius + 1 - math.abs(oy))
-					sun += face.sun[i] * k
-					gi += face.gi[i] * k
-					weight += k
+					local sx, sy = clamp(cx + ox, 0, gw - 1), clamp(cy + oy, 0, gh - 1)
+					local i = sy * gw + sx + 1
+					if face.valid[i] then
+						local k = (radius + 1 - abs(ox)) * (radius + 1 - abs(oy))
+						sun += face.sun[i] * k
+						open += face.open[i] * k
+						lit += face.lit[i] * k
+						neon += face.neon[i] * k
+						weight += k
+					end
 				end
 			end
-			local direct = env.sunColor * (ndl / math.pi * sun / weight / passes)
-			local color = face.albedo * (direct + gi / (weight * rays)) * Config.Exposure
-			local mirror = face.mirror[cy * w + cx + 1]
-			if mirror then
-				color = color:Lerp(mirror[1], mirror[2])
-			end
-			local r, g, b = srgb(color)
 			local at = ((y + 1) * (w + 2) + x + 1) * 4
+			if weight == 0 then
+				continue -- stays fully transparent
+			end
+			local direct = env.sunColor * (ndl / PI * sun / weight / passes)
+			local r1, r2, r3 = tone(face.albedo * (direct + open / (weight * rays)) * Config.Exposure)
+			local t1, t2, t3 = tone(face.albedo * (direct + lit / (weight * rays) + neon / (weight * passes)) * Config.Exposure)
+			local s = Config.Strength
+			local r, g, b, a = Core.overlay(r1, r2, r3,
+				clamp(r1 + (t1 - r1) * s, 0, 1), clamp(r2 + (t2 - r2) * s, 0, 1), clamp(r3 + (t3 - r3) * s, 0, 1))
+			local dither = ((x * 0.7548776 + y * 0.5698403) % 1) -- hides 8 bit banding in soft gradients
 			buffer.writeu8(out, at, clamp(r * 255 + 0.5, 0, 255))
 			buffer.writeu8(out, at + 1, clamp(g * 255 + 0.5, 0, 255))
 			buffer.writeu8(out, at + 2, clamp(b * 255 + 0.5, 0, 255))
-			buffer.writeu8(out, at + 3, alpha)
+			buffer.writeu8(out, at + 3, min(255, a * 255 + dither))
 		end
 	end
 	return out
@@ -3928,9 +5076,135 @@ return Lightmap
           <UniqueId name="UniqueId">294cbc86b7be9d3fcb1e96b600000000</UniqueId>
         </Properties>
       </Item>
+      <Item class="ModuleScript" referent="82">
+        <Properties>
+          <string name="Name">Blur</string>
+          <BinaryString name="AttributesSerialize"></BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <ContentId name="LinkedSource">
+            <null>
+            </null>
+          </ContentId>
+          <bool name="DefinesCapabilities">false</bool>
+          <string name="ScriptGuid"></string>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <string name="Source"><![CDATA[--!native
+--!optimize 2
+-- Motion blur composition, safe to run in parallel. `source` is a traced copy of a view `overscan`
+-- times wider than the screen, 8 bytes per pixel: r, g, b, kind (0 sky, 1 world, 2 stays sharp),
+-- f32 depth. Writes rows firstRow..lastRow as RGBA, plus one depth layer byte per pixel.
+local Blur = {}
+
+-- distances of the floating planes the blur is drawn on; anything nearer than a plane covers it
+Blur.Planes = { 2 } -- one image: Roblox updates only one EditableImage per frame
+
+local SKY_DEPTH = 1e5
+
+function Blur.compose(source: buffer, out: buffer, layers: buffer, w: number, h: number,
+	firstRow: number, lastRow: number, tanX: number, tanY: number, sourceCF: CFrame, nowCF: CFrame,
+	beforeCF: CFrame, taps: number, maxLength: number, opacity: number, overscan: number)
+	local nowToSource = sourceCF:ToObjectSpace(nowCF)
+	local nowToBefore = beforeCF:ToObjectSpace(nowCF)
+	local maxPixels = maxLength * w
+	local midX, midY = (w - 1) / 2, (h - 1) / 2
+	local lastR, lastG, lastB = 0, 0, 0
+
+	local function project(p: Vector3): (boolean, number, number)
+		local z = -p.Z
+		if z < 0.1 then
+			return false, 0, 0
+		end
+		return true, (p.X / z / tanX + 1) * 0.5 * w - 0.5, (1 - p.Y / z / tanY) * 0.5 * h - 0.5
+	end
+	-- screen pixel -> nearest source pixel offset
+	local function pixel(x: number, y: number): number
+		x = math.clamp((midX + (x - midX) / overscan + 0.5) // 1, 0, w - 1)
+		y = math.clamp((midY + (y - midY) / overscan + 0.5) // 1, 0, h - 1)
+		return (y * w + x) * 8
+	end
+
+	for j = firstRow, lastRow do
+		local ny = (1 - (j + 0.5) / h * 2) * tanY
+		for i = 0, w - 1 do
+			local index = (j - firstRow) * w + i
+			local middle = pixel(i, j)
+			local depth = if buffer.readu8(source, middle + 3) == 0 then SKY_DEPTH else buffer.readf32(source, middle + 4)
+			local point = Vector3.new(((i + 0.5) / w * 2 - 1) * tanX, ny, -1) * depth
+			local okBefore, bx, by = project(nowToBefore:PointToWorldSpace(point))
+			local okSource, sx, sy = project(nowToSource:PointToWorldSpace(point))
+			local alpha, layer = 0, 0
+			local here = if okSource then pixel(sx, sy) else middle
+			-- only draw over solid things: never onto sky or the sharp surfaces
+			if buffer.readu8(source, here + 3) == 1 then
+				lastR, lastG, lastB = buffer.readu8(source, here), buffer.readu8(source, here + 1), buffer.readu8(source, here + 2)
+				local z = buffer.readf32(source, here + 4)
+				for k = #Blur.Planes, 2, -1 do
+					if Blur.Planes[k] < z * 0.8 then
+						layer = k - 1
+						break
+					end
+				end
+				if okBefore and okSource then
+					local vx, vy = i - bx, j - by
+					local length = math.sqrt(vx * vx + vy * vy)
+					if length > maxPixels then
+						vx, vy, length = vx * maxPixels / length, vy * maxPixels / length, maxPixels
+					end
+					local strength = math.clamp((length - 1.5) / 3, 0, 1)
+					if strength > 0 then
+						local red, green, blue, hits, total = 0, 0, 0, 0, 0
+						local cx0, cy0 = midX + (sx - midX) / overscan, midY + (sy - midY) / overscan
+						for tap = 0, taps - 1 do
+							local t = ((tap + 0.5) / taps - 0.5) / overscan
+							local x = math.clamp(cx0 + vx * t, 0, w - 1.001)
+							local y = math.clamp(cy0 + vy * t, 0, h - 1.001)
+							local x0, y0 = x // 1, y // 1
+							local fx, fy = x - x0, y - y0
+							for corner = 0, 3 do
+								local cx, cy = corner % 2, corner // 2
+								local weight = (if cx == 1 then fx else 1 - fx) * (if cy == 1 then fy else 1 - fy)
+								local from = ((y0 + cy) * w + x0 + cx) * 8
+								local sample = buffer.readu8(source, from + 3)
+								if sample ~= 2 then
+									total += weight
+									if sample == 1 then
+										hits += weight
+										red += buffer.readu8(source, from) * weight
+										green += buffer.readu8(source, from + 1) * weight
+										blue += buffer.readu8(source, from + 2) * weight
+									end
+								end
+							end
+						end
+						if hits > 0 then
+							lastR, lastG, lastB = red / hits, green / hits, blue / hits
+							alpha = strength * opacity * (hits / total)
+						end
+					end
+				end
+			end
+			-- clear pixels keep a nearby colour so upscaling never blends in black
+			buffer.writeu8(out, index * 4, lastR)
+			buffer.writeu8(out, index * 4 + 1, lastG)
+			buffer.writeu8(out, index * 4 + 2, lastB)
+			buffer.writeu8(out, index * 4 + 3, alpha * 255)
+			buffer.writeu8(layers, index, layer)
+		end
+	end
+end
+
+return Blur
+]]></string>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">43435468123467a7cb1ea43600000002</UniqueId>
+        </Properties>
+      </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="78">
+  <Item class="ServerScriptService" referent="83">
     <Properties>
       <string name="Name">ServerScriptService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -3944,7 +5218,7 @@ return Lightmap
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000039b</UniqueId>
     </Properties>
-    <Item class="Script" referent="79">
+    <Item class="Script" referent="84">
       <Properties>
         <string name="Name">DemoScene</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -4006,7 +5280,7 @@ model.Parent = workspace
       </Properties>
     </Item>
   </Item>
-  <Item class="ServerStorage" referent="80">
+  <Item class="ServerStorage" referent="85">
     <Properties>
       <string name="Name">ServerStorage</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -4019,7 +5293,7 @@ model.Parent = workspace
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000039c</UniqueId>
     </Properties>
-    <Item class="Folder" referent="81">
+    <Item class="Folder" referent="86">
       <Properties>
         <string name="Name">.build</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -4041,7 +5315,7 @@ model.Parent = workspace
         <BinaryString name="Tags"></BinaryString>
         <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ef0</UniqueId>
       </Properties>
-      <Item class="Script" referent="82">
+      <Item class="Script" referent="87">
         <Properties>
           <string name="Name">notes</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -4065,7 +5339,7 @@ model.Parent = workspace
           <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ef1</UniqueId>
         </Properties>
       </Item>
-      <Item class="Script" referent="83">
+      <Item class="Script" referent="88">
         <Properties>
           <string name="Name">task</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -4091,7 +5365,7 @@ model.Parent = workspace
       </Item>
     </Item>
   </Item>
-  <Item class="ServiceVisibilityService" referent="84">
+  <Item class="ServiceVisibilityService" referent="89">
     <Properties>
       <string name="Name">ServiceVisibilityService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -4107,7 +5381,7 @@ model.Parent = workspace
       <BinaryString name="VisibleServices"><![CDATA[AQAAAAIQAAAAVm9pY2VDaGF0U2VydmljZQ==]]></BinaryString>
     </Properties>
   </Item>
-  <Item class="Teams" referent="85">
+  <Item class="Teams" referent="90">
     <Properties>
       <string name="Name">Teams</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -4121,7 +5395,7 @@ model.Parent = workspace
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003c0</UniqueId>
     </Properties>
   </Item>
-  <Item class="TestService" referent="86">
+  <Item class="TestService" referent="91">
     <Properties>
       <string name="Name">TestService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -4144,7 +5418,7 @@ model.Parent = workspace
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003c1</UniqueId>
     </Properties>
   </Item>
-  <Item class="UGCAvatarService" referent="87">
+  <Item class="UGCAvatarService" referent="92">
     <Properties>
       <string name="Name">UGCAvatarService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -4158,7 +5432,7 @@ model.Parent = workspace
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003c2</UniqueId>
     </Properties>
   </Item>
-  <Item class="VideoService" referent="88">
+  <Item class="VideoService" referent="93">
     <Properties>
       <string name="Name">VideoService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -4172,7 +5446,7 @@ model.Parent = workspace
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003e7</UniqueId>
     </Properties>
   </Item>
-  <Item class="VoiceChatService" referent="89">
+  <Item class="VoiceChatService" referent="94">
     <Properties>
       <string name="Name">VoiceChatService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -4190,7 +5464,7 @@ model.Parent = workspace
       <token name="UseAudioApi">2</token>
     </Properties>
   </Item>
-  <Item class="BranchService" referent="90">
+  <Item class="BranchService" referent="95">
     <Properties>
       <string name="Name">Instance</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -4206,7 +5480,7 @@ model.Parent = workspace
       <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000edc</UniqueId>
     </Properties>
   </Item>
-  <Item class="PermissionsService" referent="91">
+  <Item class="PermissionsService" referent="96">
     <Properties>
       <string name="Name">PermissionsService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>

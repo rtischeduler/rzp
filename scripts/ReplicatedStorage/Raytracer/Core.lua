@@ -37,4 +37,26 @@ function Core.ggxCosTheta(u: number, alpha: number): number
 	return math.sqrt((1 - u) / (1 + (alpha * alpha - 1) * u))
 end
 
+-- Alpha and colour that make an overlay turn the pixel `r` into `t` (display space, 0..1).
+-- Alpha is as low as possible so the material underneath stays visible.
+function Core.overlay(r1: number, r2: number, r3: number, t1: number, t2: number, t3: number): (number, number, number, number)
+	local function need(r: number, t: number): number
+		if t < r then
+			return (r - t) / r
+		elseif t > r then
+			return (t - r) / (1 - r)
+		end
+		return 0
+	end
+	local a = math.max(need(r1, t1), need(r2, t2), need(r3, t3))
+	if a < 1 / 512 then
+		return t1, t2, t3, 0
+	end
+	local keep = 1 - a
+	return math.clamp((t1 - r1 * keep) / a, 0, 1),
+		math.clamp((t2 - r2 * keep) / a, 0, 1),
+		math.clamp((t3 - r3 * keep) / a, 0, 1),
+		a
+end
+
 return Core
