@@ -1,6 +1,6 @@
 # rzp: realtime path tracer for Roblox (EditableImage)
 
-Paints ray traced soft shadows, ambient occlusion, bounce light, neon glow and reflections onto block faces at runtime, using one shared EditableImage atlas on Parallel Luau actors. Starts by itself. **R** toggles it, **T** flips top-face textures.
+Paints ray traced soft shadows, ambient occlusion, bounce light, neon glow and reflections onto block faces at runtime, using one shared EditableImage atlas on Parallel Luau actors. Starts by itself. **R** toggles it. Technique follows Razorboot/radiosity_engine_luau (own implementation).
 
 Per-part attributes: `Roughness`, `Metallic`, `Emission`, `IOR`.
 
