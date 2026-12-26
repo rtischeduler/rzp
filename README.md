@@ -1,8 +1,6 @@
 # rzp: realtime path tracer for Roblox (EditableImage)
 
-Client-side CPU path tracer running on Parallel Luau actors. Press **R** (or the button) to toggle, **Q** to change quality. The image sharpens while the camera is still.
-
-Features: GGX metals and plastics, soft sun shadows, global illumination, mirror reflections, refracting glass, terrain colors, Neon lights, ACES tone mapping, optional depth of field (`Config.Aperture`).
+Paints ray traced soft shadows, ambient occlusion, bounce light, neon glow and reflections onto block faces at runtime, using one shared EditableImage atlas on Parallel Luau actors. Starts by itself. **R** toggles it, **T** flips top-face textures.
 
 Per-part attributes: `Roughness`, `Metallic`, `Emission`, `IOR`.
 
