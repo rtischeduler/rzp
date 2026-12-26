@@ -1,0 +1,84 @@
+--!native
+--!optimize 2
+-- Motion blur composition. `source` is a traced copy of the view, 8 bytes per pixel:
+-- r, g, b, kind (0 sky, 1 world, 2 own character), f32 depth along the camera axis.
+local Blur = {}
+
+local SKY_DEPTH = 1e5
+
+-- cameras: the one the source was traced from, the current one, and where the current one was
+-- one shutter time ago
+function Blur.compose(source: buffer, out: buffer, w: number, h: number, tanX: number, tanY: number,
+	sourceCF: CFrame, nowCF: CFrame, beforeCF: CFrame, taps: number, maxLength: number, opacity: number): boolean
+	local nowToSource = sourceCF:ToObjectSpace(nowCF)
+	local nowToBefore = beforeCF:ToObjectSpace(nowCF)
+	local maxPixels = maxLength * w
+	local visible = false
+
+	local function project(p: Vector3): (boolean, number, number)
+		local z = -p.Z
+		if z < 0.1 then
+			return false, 0, 0
+		end
+		return true, (p.X / z / tanX + 1) * 0.5 * w - 0.5, (1 - p.Y / z / tanY) * 0.5 * h - 0.5
+	end
+
+	for j = 0, h - 1 do
+		local ny = (1 - (j + 0.5) / h * 2) * tanY
+		for i = 0, w - 1 do
+			local index = j * w + i
+			local at = index * 4
+			local kind = buffer.readu8(source, index * 8 + 3)
+			local alpha, red, green, blue = 0, 0, 0, 0
+			if kind ~= 2 then -- the character follows the camera and stays sharp
+				local ray = Vector3.new(((i + 0.5) / w * 2 - 1) * tanX, ny, -1)
+				local depth = if kind == 0 then SKY_DEPTH else buffer.readf32(source, index * 8 + 4)
+				local point = ray * depth
+				local okBefore, bx, by = project(nowToBefore:PointToWorldSpace(point))
+				local okSource, sx, sy = project(nowToSource:PointToWorldSpace(point))
+				-- nothing was traced outside the source view, so do not smear its edge there
+				if okBefore and okSource and sx > -2 and sx < w + 1 and sy > -2 and sy < h + 1 then
+					local vx, vy = i - bx, j - by
+					local length = math.sqrt(vx * vx + vy * vy)
+					if length > maxPixels then
+						vx, vy, length = vx * maxPixels / length, vy * maxPixels / length, maxPixels
+					end
+					local strength = math.clamp((length - 1.5) / 3, 0, 1)
+					if strength > 0 then
+						local hits, total = 0, 0
+						for tap = 0, taps - 1 do
+							local t = (tap + 0.5) / taps - 0.5
+							-- nearest sample: a quarter of the reads, and the upscale smooths it
+							local x = math.clamp((sx + vx * t + 0.5) // 1, 0, w - 1)
+							local y = math.clamp((sy + vy * t + 0.5) // 1, 0, h - 1)
+							local from = (y * w + x) * 8
+							local sample = buffer.readu8(source, from + 3)
+							if sample ~= 2 then
+								total += 1
+								if sample == 1 then
+									hits += 1
+									red += buffer.readu8(source, from)
+									green += buffer.readu8(source, from + 1)
+									blue += buffer.readu8(source, from + 2)
+								end
+							end
+						end
+						if hits > 0 then
+							red, green, blue = red / hits, green / hits, blue / hits
+							-- edges against the sky turn see-through, like a real smeared silhouette
+							alpha = strength * opacity * (hits / total)
+							visible = true
+						end
+					end
+				end
+			end
+			buffer.writeu8(out, at, red)
+			buffer.writeu8(out, at + 1, green)
+			buffer.writeu8(out, at + 2, blue)
+			buffer.writeu8(out, at + 3, alpha * 255)
+		end
+	end
+	return visible
+end
+
+return Blur

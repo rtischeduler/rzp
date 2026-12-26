@@ -17,4 +17,4 @@ Pushing any `.lua` file into `EditedScripts/` on `main` publishes the place live
 cosypa123/roblox-path-tracer (tiled actors, accumulation), and DevForum projects Radius, Penumbra and "Realtime Raytracing" (row buffers with `WritePixelsBuffer`). No code copied.
 
 ## Motion blur
-`MotionBlur.client.lua` drives a `BlurEffect` from camera turn speed and very fast travel. It softens the whole screen (no directional streaks) at very little cost. Set `MotionBlur = false` in `Config.lua` to turn it off.
+Roblox does not let scripts read the screen, so `MotionBlur.client.lua` ray traces a small copy of the view and stretches it along each point's screen motion (EditableImage). It only appears during fast turns or fast travel. Set `MotionBlur = false` in `Config.lua` to turn it off.
