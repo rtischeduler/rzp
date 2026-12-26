@@ -46,11 +46,7 @@ actor:BindToMessage("Trace", function(id, env, cf: CFrame, tanY: number, charact
 			if not hit then
 				continue -- sky: stays zero, the real sky shows through
 			end
-			-- reflective surfaces are drawn by Reflections; smearing them leaves stretched sky colours
-				local part = hit.Instance
-				local shiny = not part:IsA("Terrain") and (part.Transparency > 0.05 or part.Reflectance > 0.05
-					or hit.Material == Enum.Material.Glass or hit.Material == Enum.Material.Metal or hit.Material == Enum.Material.Foil)
-				if shiny or (character and hit.Instance:IsDescendantOf(character)) then
+			if character and hit.Instance:IsDescendantOf(character) then
 				buffer.writeu8(out, at + 3, 2)
 				continue
 			end

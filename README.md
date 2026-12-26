@@ -11,13 +11,10 @@ Per-part attribute: `Emission` (brightness of a neon part).
 - Repo secret `ROBLOX_API_KEY` with place publish and asset read access.
 
 ## Publishing
-Pushing any `.lua` file into `EditedScripts/` on `main` publishes the place live, then clears the folder.
+Pushing any `.lua` file into `EditedScripts/` on `main` publishes the place live, then clears the folder. A file containing only `--@delete` removes that script.
 
 ## Ideas from
 cosypa123/roblox-path-tracer (tiled actors, accumulation), and DevForum projects Radius, Penumbra and "Realtime Raytracing" (row buffers with `WritePixelsBuffer`). No code copied.
-
-## Reflections
-`Reflections.client.lua` ray traces reflections on glass, metal and reflective balls and blocks, plus refraction through glass balls. Set `Reflections = false` in `Config.lua` to turn it off. Meshes, wedges, cylinders and terrain water are not covered.
 
 ## Motion blur
 Roblox does not let scripts read the screen, so `MotionBlur.client.lua` ray traces a small copy of the view and stretches it along each point's screen motion (EditableImage). It only appears during fast turns or fast travel. Set `MotionBlur = false` in `Config.lua` to turn it off.

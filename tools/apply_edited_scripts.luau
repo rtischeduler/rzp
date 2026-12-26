@@ -58,6 +58,15 @@ for _, file in files do
 	end
 
 	local target = parent:FindFirstChild(name)
+	local source = fs.readFile(`{root}/{file}`)
+	-- a file whose first line is "--@delete" removes that script from the place
+	if string.match(source, "^%-%-@delete") then
+		if target then
+			target:Destroy()
+			note(`deleted {file}`)
+		end
+		continue
+	end
 	local action = "updated"
 	if target and target.ClassName ~= className then
 		target:Destroy()
@@ -73,7 +82,6 @@ for _, file in files do
 		target.RunContext = roblox.Enum.RunContext.Client
 	end
 
-	local source = fs.readFile(`{root}/{file}`)
 	if action == "created" or target.Source ~= source then
 		target.Source = source
 		note(`{action} {file}`)
