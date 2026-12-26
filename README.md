@@ -1,8 +1,10 @@
-# rzp: realtime path tracer for Roblox (EditableImage)
+# rzp: traced indirect lighting for Roblox (EditableImage)
 
-Paints ray traced soft shadows, ambient occlusion, bounce light, neon glow and reflections onto block faces at runtime, using one shared EditableImage atlas on Parallel Luau actors. Starts by itself. **R** toggles it. Technique follows Razorboot/radiosity_engine_luau (own implementation).
+Roblox draws materials, sunlight and sharp shadows. This adds what it leaves out on anchored block faces: ambient occlusion, multi-bounce colour bleeding and soft light from neon parts, as a mostly transparent overlay (one shared EditableImage atlas, Parallel Luau actors). Starts by itself. **R** toggles it. Technique follows Razorboot/radiosity_engine_luau (own implementation).
 
-Per-part attributes: `Roughness`, `Metallic`, `Emission`, `IOR`.
+For the best result set `Lighting.LightingStyle` to **Realistic** in Studio (scripts cannot set it).
+
+Per-part attribute: `Emission` (brightness of a neon part).
 
 ## Required once
 - Experience Settings > Security > **Allow Mesh / Image APIs** (owner must be ID verified).
