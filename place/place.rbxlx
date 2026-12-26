@@ -79,7 +79,6 @@
       <Ref name="PrimaryPart">null</Ref>
       <token name="RejectCharacterDeletions">0</token>
       <token name="RenderingCacheOptimizations">0</token>
-      <token name="ReplicateInstanceDestroySetting">0</token>
       <token name="ReplicationFrequency">0</token>
       <token name="ReplicationThroughput">0</token>
       <token name="Retargeting">0</token>
@@ -91,6 +90,7 @@
       <token name="SignalBehavior2">2</token>
       <float name="SimulationRate">1</float>
       <SharedString name="SlimHash">rxNJufX5oaagQE3qNtzJSQ==</SharedString>
+      <SharedString name="SlimNormalizationData">rxNJufX5oaagQE3qNtzJSQ==</SharedString>
       <int64 name="SourceAssetId">-1</int64>
       <token name="StreamOutBehavior">2</token>
       <bool name="StreamingAdaptiveRadius">false</bool>
@@ -333,10 +333,10 @@
           <Content name="TextureContent">
             <uri>rbxassetid://6372755229</uri>
           </Content>
-          <ContentId name="TexturePack">
+          <Content name="TexturePackContent">
             <null>
             </null>
-          </ContentId>
+          </Content>
           <string name="TexturePackMetadata"></string>
           <float name="Transparency">0.8</float>
           <Vector2 name="UVOffset">
@@ -470,179 +470,8 @@
         <float name="WaterWaveSpeed">10</float>
       </Properties>
     </Item>
-    <Item class="SpawnLocation" referent="5">
-      <Properties>
-        <string name="Name">SpawnLocation</string>
-        <bool name="AllowTeamChangeOnTouch">false</bool>
-        <bool name="Anchored">true</bool>
-        <BinaryString name="AttributesSerialize"></BinaryString>
-        <bool name="AudioCanCollide">true</bool>
-        <float name="BackParamA">-0.5</float>
-        <float name="BackParamB">0.5</float>
-        <token name="BackSurface">0</token>
-        <token name="BackSurfaceInput">0</token>
-        <float name="BottomParamA">-0.5</float>
-        <float name="BottomParamB">0.5</float>
-        <token name="BottomSurface">0</token>
-        <token name="BottomSurfaceInput">0</token>
-        <CoordinateFrame name="CFrame">
-          <X>0</X>
-          <Y>0.5</Y>
-          <Z>0</Z>
-          <R00>1</R00>
-          <R01>0</R01>
-          <R02>0</R02>
-          <R10>0</R10>
-          <R11>1</R11>
-          <R12>0</R12>
-          <R20>0</R20>
-          <R21>0</R21>
-          <R22>1</R22>
-        </CoordinateFrame>
-        <bool name="CanCollide">true</bool>
-        <bool name="CanQuery">true</bool>
-        <bool name="CanTouch">true</bool>
-        <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
-        <bool name="CastShadow">true</bool>
-        <string name="CollisionGroup">Default</string>
-        <int name="CollisionGroupId">0</int>
-        <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-        <PhysicalProperties name="CustomPhysicalProperties">
-          <CustomPhysics>false</CustomPhysics>
-        </PhysicalProperties>
-        <int name="Duration">0</int>
-        <bool name="EnableFluidForces">true</bool>
-        <bool name="Enabled">true</bool>
-        <token name="formFactorRaw">1</token>
-        <float name="FrontParamA">-0.5</float>
-        <float name="FrontParamB">0.5</float>
-        <token name="FrontSurface">0</token>
-        <token name="FrontSurfaceInput">0</token>
-        <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
-        <float name="LeftParamA">-0.5</float>
-        <float name="LeftParamB">0.5</float>
-        <token name="LeftSurface">0</token>
-        <token name="LeftSurfaceInput">0</token>
-        <bool name="Locked">false</bool>
-        <bool name="Massless">false</bool>
-        <token name="Material">256</token>
-        <string name="MaterialVariantSerialized"></string>
-        <bool name="Neutral">true</bool>
-        <CoordinateFrame name="PivotOffset">
-          <X>0</X>
-          <Y>0</Y>
-          <Z>0</Z>
-          <R00>1</R00>
-          <R01>0</R01>
-          <R02>0</R02>
-          <R10>0</R10>
-          <R11>1</R11>
-          <R12>0</R12>
-          <R20>0</R20>
-          <R21>0</R21>
-          <R22>1</R22>
-        </CoordinateFrame>
-        <float name="Reflectance">0</float>
-        <float name="RightParamA">-0.5</float>
-        <float name="RightParamB">0.5</float>
-        <token name="RightSurface">0</token>
-        <token name="RightSurfaceInput">0</token>
-        <int name="RootPriority">0</int>
-        <Vector3 name="RotVelocity">
-          <X>0</X>
-          <Y>0</Y>
-          <Z>0</Z>
-        </Vector3>
-        <bool name="DefinesCapabilities">false</bool>
-        <BinaryString name="SerializedOverrides">
-        </BinaryString>
-        <token name="shape">1</token>
-        <Vector3 name="size">
-          <X>12</X>
-          <Y>1</Y>
-          <Z>12</Z>
-        </Vector3>
-        <int64 name="SourceAssetId">-1</int64>
-        <BinaryString name="Tags"></BinaryString>
-        <int name="TeamColor">194</int>
-        <float name="TopParamA">-0.5</float>
-        <float name="TopParamB">0.5</float>
-        <token name="TopSurface">0</token>
-        <token name="TopSurfaceInput">0</token>
-        <float name="Transparency">0</float>
-        <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003c9</UniqueId>
-        <Vector3 name="Velocity">
-          <X>0</X>
-          <Y>0</Y>
-          <Z>0</Z>
-        </Vector3>
-      </Properties>
-      <Item class="Decal" referent="6">
-        <Properties>
-          <string name="Name">Decal</string>
-          <BinaryString name="AttributesSerialize"></BinaryString>
-          <bool name="AutoLocalize">true</bool>
-          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
-          <Color3 name="Color3">
-            <R>1</R>
-            <G>1</G>
-            <B>1</B>
-          </Color3>
-          <Content name="EmissiveMaskContent">
-            <null>
-            </null>
-          </Content>
-          <float name="EmissiveStrength">1</float>
-          <Color3 name="EmissiveTint">
-            <R>1</R>
-            <G>1</G>
-            <B>1</B>
-          </Color3>
-          <token name="Face">1</token>
-          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
-          <Content name="MetalnessMapContent">
-            <null>
-            </null>
-          </Content>
-          <Content name="NormalMapContent">
-            <null>
-            </null>
-          </Content>
-          <token name="ResampleMode">0</token>
-          <float name="Rotation">0</float>
-          <Content name="RoughnessMapContent">
-            <null>
-            </null>
-          </Content>
-          <bool name="DefinesCapabilities">false</bool>
-          <BinaryString name="SerializedOverrides">
-          </BinaryString>
-          <int64 name="SourceAssetId">-1</int64>
-          <BinaryString name="Tags"></BinaryString>
-          <Content name="TextureContent">
-            <uri>rbxasset://textures/SpawnLocation.png</uri>
-          </Content>
-          <ContentId name="TexturePack">
-            <null>
-            </null>
-          </ContentId>
-          <string name="TexturePackMetadata"></string>
-          <float name="Transparency">0</float>
-          <Vector2 name="UVOffset">
-            <X>0</X>
-            <Y>0</Y>
-          </Vector2>
-          <Vector2 name="UVScale">
-            <X>1</X>
-            <Y>1</Y>
-          </Vector2>
-          <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003ca</UniqueId>
-          <int name="ZIndex">1</int>
-        </Properties>
-      </Item>
-    </Item>
   </Item>
-  <Item class="TimerService" referent="7">
+  <Item class="TimerService" referent="5">
     <Properties>
       <string name="Name">Instance</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -656,7 +485,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000345</UniqueId>
     </Properties>
   </Item>
-  <Item class="SoundService" referent="8">
+  <Item class="SoundService" referent="6">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="AcousticSimulationEnabled">false</bool>
@@ -700,7 +529,7 @@
       <token name="VolumetricAudio">1</token>
     </Properties>
   </Item>
-  <Item class="VideoCaptureService" referent="9">
+  <Item class="VideoCaptureService" referent="7">
     <Properties>
       <string name="Name">VideoCaptureService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -714,7 +543,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000353</UniqueId>
     </Properties>
   </Item>
-  <Item class="NonReplicatedCSGDictionaryService" referent="10">
+  <Item class="NonReplicatedCSGDictionaryService" referent="8">
     <Properties>
       <string name="Name">NonReplicatedCSGDictionaryService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -728,7 +557,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000354</UniqueId>
     </Properties>
   </Item>
-  <Item class="CSGDictionaryService" referent="11">
+  <Item class="CSGDictionaryService" referent="9">
     <Properties>
       <string name="Name">CSGDictionaryService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -742,7 +571,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000355</UniqueId>
     </Properties>
   </Item>
-  <Item class="Chat" referent="12">
+  <Item class="Chat" referent="10">
     <Properties>
       <string name="Name">Chat</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -759,7 +588,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000035b</UniqueId>
     </Properties>
   </Item>
-  <Item class="Players" referent="13">
+  <Item class="Players" referent="11">
     <Properties>
       <string name="Name">Players</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -779,7 +608,7 @@
       <bool name="UseStrafingAnimations">false</bool>
     </Properties>
   </Item>
-  <Item class="ReplicatedFirst" referent="14">
+  <Item class="ReplicatedFirst" referent="12">
     <Properties>
       <string name="Name">ReplicatedFirst</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -793,7 +622,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000360</UniqueId>
     </Properties>
   </Item>
-  <Item class="TweenService" referent="15">
+  <Item class="TweenService" referent="13">
     <Properties>
       <string name="Name">TweenService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -807,7 +636,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000362</UniqueId>
     </Properties>
   </Item>
-  <Item class="MaterialService" referent="16">
+  <Item class="MaterialService" referent="14">
     <Properties>
       <string name="Name">MaterialService</string>
       <string name="AsphaltName">Asphalt</string>
@@ -862,7 +691,7 @@
       <string name="WoodPlanksName">WoodPlanks</string>
     </Properties>
   </Item>
-  <Item class="TextChatService" referent="17">
+  <Item class="TextChatService" referent="15">
     <Properties>
       <string name="Name">TextChatService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -883,7 +712,7 @@
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000364</UniqueId>
     </Properties>
-    <Item class="ChatWindowConfiguration" referent="18">
+    <Item class="ChatWindowConfiguration" referent="16">
       <Properties>
         <string name="Name">ChatWindowConfiguration</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -931,7 +760,7 @@
         <float name="WidthScale">1</float>
       </Properties>
     </Item>
-    <Item class="ChatInputBarConfiguration" referent="19">
+    <Item class="ChatInputBarConfiguration" referent="17">
       <Properties>
         <string name="Name">ChatInputBarConfiguration</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -982,7 +811,7 @@
         <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003d5</UniqueId>
       </Properties>
     </Item>
-    <Item class="BubbleChatConfiguration" referent="20">
+    <Item class="BubbleChatConfiguration" referent="18">
       <Properties>
         <string name="Name">BubbleChatConfiguration</string>
         <string name="AdorneeName">HumanoidRootPart</string>
@@ -1032,7 +861,7 @@
         <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003d6</UniqueId>
         <float name="VerticalStudsOffset">0</float>
       </Properties>
-      <Item class="UIGradient" referent="21">
+      <Item class="UIGradient" referent="19">
         <Properties>
           <string name="Name">UIGradient</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1057,7 +886,7 @@
           <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003d7</UniqueId>
         </Properties>
       </Item>
-      <Item class="ImageLabel" referent="22">
+      <Item class="ImageLabel" referent="20">
         <Properties>
           <string name="Name">ImageLabel</string>
           <bool name="Active">false</bool>
@@ -1162,7 +991,7 @@
           <int name="ZIndex">1</int>
         </Properties>
       </Item>
-      <Item class="UICorner" referent="23">
+      <Item class="UICorner" referent="21">
         <Properties>
           <string name="Name">UICorner</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1192,7 +1021,7 @@
           <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003d9</UniqueId>
         </Properties>
       </Item>
-      <Item class="UIPadding" referent="24">
+      <Item class="UIPadding" referent="22">
         <Properties>
           <string name="Name">UIPadding</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1223,7 +1052,7 @@
         </Properties>
       </Item>
     </Item>
-    <Item class="ChannelTabsConfiguration" referent="25">
+    <Item class="ChannelTabsConfiguration" referent="23">
       <Properties>
         <string name="Name">ChannelTabsConfiguration</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1277,7 +1106,7 @@
       </Properties>
     </Item>
   </Item>
-  <Item class="PlayerEmulatorService" referent="26">
+  <Item class="PlayerEmulatorService" referent="24">
     <Properties>
       <string name="Name">PlayerEmulatorService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1287,6 +1116,7 @@
       <string name="EmulatedGameLocale"></string>
       <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
       <bool name="PlayerEmulationEnabled">false</bool>
+      <bool name="PrerollAdEnabled">false</bool>
       <bool name="PseudolocalizationEnabled">false</bool>
       <bool name="DefinesCapabilities">false</bool>
       <BinaryString name="SerializedEmulatedPolicyInfo">
@@ -1299,7 +1129,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000367</UniqueId>
     </Properties>
   </Item>
-  <Item class="StudioData" referent="27">
+  <Item class="StudioData" referent="25">
     <Properties>
       <string name="Name">StudioData</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1314,7 +1144,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000036a</UniqueId>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="28">
+  <Item class="StarterPlayer" referent="26">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <bool name="AllowCustomAnimations">true</bool>
@@ -1359,7 +1189,7 @@
       <token name="UseImprovedCharacterEvents">0</token>
       <bool name="UserEmotesEnabled">true</bool>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="29">
+    <Item class="StarterPlayerScripts" referent="27">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1372,8 +1202,486 @@
         <BinaryString name="Tags"></BinaryString>
         <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003cc</UniqueId>
       </Properties>
+      <Item class="LocalScript" referent="28">
+        <Properties>
+          <string name="Name">GameAudioClient</string>
+          <BinaryString name="AttributesSerialize">AQAAAAwAAABTa2lsbExpYnJhcnkCFAAAAGdhbWUtYXVkaW8vR2FtZUF1ZGlv</BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <bool name="Disabled">false</bool>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <ContentId name="LinkedSource">
+            <null>
+            </null>
+          </ContentId>
+          <token name="RunContext">0</token>
+          <bool name="DefinesCapabilities">false</bool>
+          <string name="ScriptGuid">{961d1392-f15b-4c77-a719-ec38a07c2c73}</string>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <string name="Source"><![CDATA[-- Installed by Build: builds this player's audio mixer.
+require(game:GetService("ReplicatedStorage"):WaitForChild("GameAudio", 10))
+]]></string>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ef5</UniqueId>
+        </Properties>
+      </Item>
+      <Item class="LocalScript" referent="29">
+        <Properties>
+          <string name="Name">RaytraceWorker</string>
+          <BinaryString name="AttributesSerialize"></BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <bool name="Disabled">false</bool>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <ContentId name="LinkedSource">
+            <null>
+            </null>
+          </ContentId>
+          <token name="RunContext">0</token>
+          <bool name="DefinesCapabilities">false</bool>
+          <string name="ScriptGuid"></string>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <string name="Source"><![CDATA[--!native
+--!optimize 2
+local actor = script:GetActor()
+if not actor then
+	return
+end
+
+local RunService = game:GetService("RunService")
+local folder = game:GetService("ReplicatedStorage"):WaitForChild("Raytracer")
+local Config = require(folder:WaitForChild("Config"))
+local Lightmap = require(folder:WaitForChild("Lightmap"))
+local results = actor.Parent:WaitForChild("Results") :: BindableEvent
+
+local generation, env, faces = 0, nil, {}
+local eye, stamp = Vector3.zero, 1
+local task_, cursor = nil, 0
+local turn, preferReflect = 0, false
+
+actor:BindToMessage("Scene", function(gen, sceneEnv, list)
+	generation, env, faces, task_ = gen, sceneEnv, list, nil
+	if env then
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = env.ignore
+		env.params = params
+		for _, face in faces do
+			Lightmap.new(face)
+			face.stamp = 0
+		end
+	end
+end)
+
+actor:BindToMessage("Eye", function(position)
+	eye = position
+	stamp += 1
+end)
+
+local function find(test)
+	for offset = 1, #faces do
+		local index = (turn + offset - 1) % #faces + 1
+		if test(faces[index]) then
+			turn = index
+			return faces[index]
+		end
+	end
+	return nil
+end
+
+local function nextTask()
+	-- every face gets a first pass, then reflections and refinement take turns
+	local face = find(function(f)
+		return f.passes == 0
+	end)
+	if face then
+		return { face = face, kind = "bake" }
+	end
+	preferReflect = not preferReflect
+	local mirror = find(function(f)
+		return f.f0 > 0 and f.stamp ~= stamp
+	end)
+	local rough = find(function(f)
+		return f.passes < Config.BakePasses
+	end)
+	if mirror and (preferReflect or not rough) then
+		return { face = mirror, kind = "reflect", stamp = stamp }
+	end
+	return if rough then { face = rough, kind = "bake" } else nil
+end
+
+RunService.Heartbeat:ConnectParallel(function()
+	if not env then
+		return
+	end
+	local deadline = os.clock() + Config.BudgetSeconds
+	task_ = task_ or nextTask()
+	if not task_ then
+		return
+	end
+	if not task_.started then
+		task_.started, cursor = true, 0
+	end
+	local face, kind = task_.face, task_.kind
+	local count = face.w * face.h
+	while cursor < count do
+		if kind == "bake" then
+			Lightmap.sample(env, face, cursor)
+		else
+			Lightmap.reflect(env, face, cursor, eye)
+		end
+		cursor += 1
+		if os.clock() > deadline then
+			break
+		end
+	end
+	if cursor < count then
+		return
+	end
+	if kind == "bake" then
+		face.passes += 1
+	else
+		face.stamp = task_.stamp
+	end
+	local gen, data = generation, Lightmap.encode(env, face)
+	task_ = nil
+	task.synchronize()
+	results:Fire(gen, face.id, data)
+end)
+
+actor:SetAttribute("Ready", true)
+]]></string>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">51e6a7fa0ea11868cb1e93aa00000001</UniqueId>
+        </Properties>
+      </Item>
+      <Item class="LocalScript" referent="30">
+        <Properties>
+          <string name="Name">Raytracer</string>
+          <BinaryString name="AttributesSerialize"></BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <bool name="Disabled">false</bool>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <ContentId name="LinkedSource">
+            <null>
+            </null>
+          </ContentId>
+          <token name="RunContext">0</token>
+          <bool name="DefinesCapabilities">false</bool>
+          <string name="ScriptGuid"></string>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <string name="Source"><![CDATA[local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local AssetService = game:GetService("AssetService")
+local Lighting = game:GetService("Lighting")
+
+local folder = game:GetService("ReplicatedStorage"):WaitForChild("Raytracer")
+local Config = require(folder:WaitForChild("Config"))
+local Tracer = require(folder:WaitForChild("Tracer"))
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local camera = workspace.CurrentCamera
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "Raytracer"
+gui.ResetOnSpawn = false
+gui.Parent = playerGui
+local toggle = Instance.new("TextButton")
+toggle.AnchorPoint = Vector2.new(0.5, 1)
+toggle.Position = UDim2.new(0.5, 0, 1, -90)
+toggle.Size = UDim2.fromOffset(200, 34)
+toggle.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+toggle.TextColor3 = Color3.fromRGB(235, 235, 240)
+toggle.Font = Enum.Font.GothamMedium
+toggle.TextSize = 14
+toggle.Parent = gui
+Instance.new("UICorner").Parent = toggle
+
+local pool = Instance.new("Folder")
+pool.Name = "RaytraceActors"
+local results = Instance.new("BindableEvent")
+results.Name = "Results"
+results.Parent = pool
+pool.Parent = script.Parent
+local actors = {}
+local template = script.Parent:WaitForChild("RaytraceWorker")
+for i = 1, Config.Workers do
+	local actor = Instance.new("Actor")
+	local worker = template:Clone()
+	worker.Disabled = false
+	worker.Parent = actor
+	actor.Parent = pool
+	actors[i] = actor
+end
+
+local image: EditableImage?
+local enabled, generation = false, 0
+local tiles, guis = {}, {}
+local signature, lastSun, lastEye = "", Vector3.zero, Vector3.zero
+
+-- outward normal, then the texture's right and down directions in part space
+-- outward normal, then the texture's right and down directions in part space
+-- (top and bottom textures run along Z, not X)
+local FACES = {
+	{ Enum.NormalId.Front, Vector3.new(0, 0, -1), Vector3.new(-1, 0, 0), Vector3.new(0, -1, 0) },
+	{ Enum.NormalId.Back, Vector3.new(0, 0, 1), Vector3.new(1, 0, 0), Vector3.new(0, -1, 0) },
+	{ Enum.NormalId.Right, Vector3.new(1, 0, 0), Vector3.new(0, 0, -1), Vector3.new(0, -1, 0) },
+	{ Enum.NormalId.Left, Vector3.new(-1, 0, 0), Vector3.new(0, 0, 1), Vector3.new(0, -1, 0) },
+	{ Enum.NormalId.Top, Vector3.new(0, 1, 0), Vector3.new(0, 0, -1), Vector3.new(1, 0, 0) },
+	{ Enum.NormalId.Bottom, Vector3.new(0, -1, 0), Vector3.new(0, 0, -1), Vector3.new(-1, 0, 0) },
+}
+
+local SHINY = {
+	[Enum.Material.SmoothPlastic] = { 0.04, 0.25 },
+	[Enum.Material.Glass] = { 0.04, 0.02 },
+	[Enum.Material.Marble] = { 0.05, 0.15 },
+	[Enum.Material.Ice] = { 0.04, 0.08 },
+	[Enum.Material.Metal] = { 0.6, 0.3 },
+	[Enum.Material.Foil] = { 0.7, 0.15 },
+}
+
+local function mapParts()
+	local list = {}
+	for _, part in workspace:GetDescendants() do
+		if part:IsA("Part") and part.Anchored and part.Shape == Enum.PartType.Block
+			and part.Transparency < 0.5 and part.Material ~= Enum.Material.Neon then
+			table.insert(list, part)
+		end
+	end
+	return list
+end
+
+local function describe(parts): string
+	local total, size = Vector3.zero, Vector3.zero
+	for _, part in parts do
+		total += part.Position + part.CFrame.LookVector
+		size += part.Size
+	end
+	return `{#parts} {total} {size}`
+end
+
+local function clear()
+	generation += 1
+	for _, actor in actors do
+		actor:SendMessage("Scene", generation, nil, {})
+	end
+	for _, surface in guis do
+		surface:Destroy()
+	end
+	table.clear(guis)
+	table.clear(tiles)
+end
+
+local function environment()
+	local sunDir = Lighting:GetSunDirection()
+	local day = math.clamp(sunDir.Y * 4, 0, 1)
+	local ignore = {}
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			table.insert(ignore, other.Character)
+		end
+	end
+	local terrain = {}
+	for _, material in Enum.Material:GetEnumItems() do
+		local ok, color = pcall(workspace.Terrain.GetMaterialColor, workspace.Terrain, material)
+		if ok then
+			terrain[material.Name] = Tracer.toLinear(color)
+		end
+	end
+	terrain.Water = Tracer.toLinear(workspace.Terrain.WaterColor)
+	return {
+		sunDir = sunDir,
+		sunColor = Vector3.new(1, 0.95, 0.88) * (Config.SunStrength * day),
+		zenith = Vector3.new(0.12, 0.27, 0.65) * (0.03 + 0.97 * day),
+		horizon = Vector3.new(0.55, 0.68, 0.85) * (0.05 + 0.95 * day),
+		ground = Vector3.new(0.1, 0.09, 0.07) * (0.05 + 0.95 * day),
+		ignore = ignore,
+		terrain = terrain,
+	}
+end
+
+local function build()
+	clear()
+	local parts = mapParts()
+	signature = describe(parts)
+	local eye = camera.CFrame.Position
+
+	local faces = {}
+	for _, part in parts do
+		for _, axes in FACES do
+			local id, n, u, v = table.unpack(axes)
+			local width, height = math.abs(u:Dot(part.Size)), math.abs(v:Dot(part.Size))
+			if width >= 1 and height >= 1 then
+				local cf = part.CFrame
+				local center = cf:PointToWorldSpace(n * part.Size / 2)
+				local right, down = cf:VectorToWorldSpace(u) * width, cf:VectorToWorldSpace(v) * height
+				local shiny = SHINY[part.Material]
+				local f0, rough = 0, 1
+				if shiny then
+					f0, rough = shiny[1], shiny[2]
+				end
+				if part.Reflectance > 0 then
+					f0, rough = math.max(f0, part.Reflectance), rough * (1 - part.Reflectance)
+				end
+				table.insert(faces, {
+					part = part, face = id, albedo = Tracer.toLinear(part.Color), n = cf:VectorToWorldSpace(n),
+					corner = center - right / 2 - down / 2, u = right, v = down,
+					w = math.clamp(math.ceil(width * Config.TexelsPerStud), 4, Config.MaxTile),
+					h = math.clamp(math.ceil(height * Config.TexelsPerStud), 4, Config.MaxTile),
+					f0 = f0, rough = rough,
+					-- nearest faces first, floors before walls of huge parts
+					distance = (center - eye).Magnitude,
+				})
+			end
+		end
+	end
+	table.sort(faces, function(a, b)
+		return a.distance < b.distance
+	end)
+
+	-- shelf packing into one shared atlas (Roblox refreshes only one EditableImage per frame)
+	local x, y, shelf, size = 0, 0, 0, Config.AtlasSize
+	local lists = {}
+	for i = 1, #actors do
+		lists[i] = {}
+	end
+	local count = 0
+	for _, face in faces do
+		if count >= Config.MaxFaces then
+			break
+		end
+		local tw, th = face.w + 2, face.h + 2
+		if x + tw > size then
+			x, y, shelf = 0, y + shelf, 0
+		end
+		if y + th > size then
+			continue
+		end
+		count += 1
+		face.id = count
+		tiles[count] = { x = x, y = y, w = tw, h = th }
+
+		local surface = Instance.new("SurfaceGui")
+		surface.Name = "RaytraceSurface"
+		surface.Adornee = face.part
+		surface.Face = face.face
+		surface.LightInfluence = 0
+		surface.CanvasSize = Vector2.new(face.w, face.h)
+		surface.ResetOnSpawn = false
+		local label = Instance.new("ImageLabel")
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.fromScale(1, 1)
+		label.ImageContent = Content.fromObject(image :: EditableImage)
+		label.ImageRectOffset = Vector2.new(x + 1, y + 1)
+		label.ImageRectSize = Vector2.new(face.w, face.h)
+		label.Parent = surface
+		surface.Parent = playerGui
+		guis[count] = surface
+
+		x += tw
+		shelf = math.max(shelf, th)
+		face.part, face.face, face.distance = nil, nil, nil
+		table.insert(lists[(count - 1) % #actors + 1], face)
+	end
+
+	-- wipe the old pixels
+	(image :: EditableImage):WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), buffer.create(size * size * 4))
+
+	local env = environment()
+	lastSun, lastEye = env.sunDir, eye
+	for i, actor in actors do
+		actor:SendMessage("Scene", generation, env, lists[i])
+		actor:SendMessage("Eye", eye)
+	end
+end
+
+results.Event:Connect(function(gen, id, data)
+	local tile = tiles[id]
+	if gen == generation and tile and image then
+		image:WritePixelsBuffer(Vector2.new(tile.x, tile.y), Vector2.new(tile.w, tile.h), data)
+	end
+end)
+
+local function setEnabled(on: boolean)
+	if on then
+		for _, actor in actors do
+			while not actor:GetAttribute("Ready") do
+				task.wait()
+			end
+		end
+		if not image then
+			local ok, result = pcall(function()
+				return AssetService:CreateEditableImage({ Size = Vector2.one * Config.AtlasSize })
+			end)
+			if not ok or not result then
+				warn("[Raytracer] EditableImage unavailable:", result)
+				toggle.Text = "Image API unavailable"
+				return
+			end
+			image = result
+		end
+		enabled = true
+		build()
+		toggle.Text = "Raytracing: ON (R)"
+	else
+		enabled = false
+		clear()
+		toggle.Text = "Raytracing: OFF (R)"
+	end
+end
+
+toggle.Text = "Raytracing: OFF (R)"
+toggle.Activated:Connect(function()
+	setEnabled(not enabled)
+end)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.R then
+		setEnabled(not enabled)
+	end
+end)
+
+local clock, sceneClock = 0, 0
+RunService.Heartbeat:Connect(function(dt)
+	if not enabled then
+		return
+	end
+	clock += dt
+	sceneClock += dt
+	if clock > 0.25 then -- reflections follow the camera
+		clock = 0
+		local eye = camera.CFrame.Position
+		if (eye - lastEye).Magnitude > 1 then
+			lastEye = eye
+			for _, actor in actors do
+				actor:SendMessage("Eye", eye)
+			end
+		end
+	end
+	if sceneClock > 2 then -- rebake when the map or the sun changes
+		sceneClock = 0
+		if describe(mapParts()) ~= signature or Lighting:GetSunDirection():Dot(lastSun) < 0.999 then
+			build()
+		end
+	end
+end)
+
+task.delay(3, setEnabled, true)
+]]></string>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">63c6a20c4a138cd3cb1e93aa00000002</UniqueId>
+        </Properties>
+      </Item>
     </Item>
-    <Item class="StarterCharacterScripts" referent="30">
+    <Item class="StarterCharacterScripts" referent="31">
       <Properties>
         <string name="Name">StarterCharacterScripts</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1388,7 +1696,7 @@
       </Properties>
     </Item>
   </Item>
-  <Item class="StarterPack" referent="31">
+  <Item class="StarterPack" referent="32">
     <Properties>
       <string name="Name">StarterPack</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1402,13 +1710,14 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000036d</UniqueId>
     </Properties>
   </Item>
-  <Item class="StarterGui" referent="32">
+  <Item class="StarterGui" referent="33">
     <Properties>
       <string name="Name">StarterGui</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
       <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
       <token name="ClipsDescendantsSupportsRotation">0</token>
       <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+      <token name="InteractionMode">0</token>
       <bool name="ResetPlayerGuiOnSpawn">true</bool>
       <token name="RtlTextSupport">0</token>
       <bool name="DefinesCapabilities">false</bool>
@@ -1424,7 +1733,7 @@
       <token name="VirtualCursorMode">0</token>
     </Properties>
   </Item>
-  <Item class="LocalizationService" referent="33">
+  <Item class="LocalizationService" referent="34">
     <Properties>
       <string name="Name">LocalizationService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1438,7 +1747,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000370</UniqueId>
     </Properties>
   </Item>
-  <Item class="TeleportService" referent="34">
+  <Item class="TeleportService" referent="35">
     <Properties>
       <string name="Name">Teleport Service</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1452,7 +1761,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000374</UniqueId>
     </Properties>
   </Item>
-  <Item class="CollectionService" referent="35">
+  <Item class="CollectionService" referent="36">
     <Properties>
       <string name="Name">CollectionService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1466,7 +1775,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000346</UniqueId>
     </Properties>
   </Item>
-  <Item class="PhysicsService" referent="36">
+  <Item class="PhysicsService" referent="37">
     <Properties>
       <string name="Name">PhysicsService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1480,7 +1789,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000376</UniqueId>
     </Properties>
   </Item>
-  <Item class="InsertService" referent="37">
+  <Item class="InsertService" referent="38">
     <Properties>
       <string name="Name">InsertService</string>
       <bool name="AllowInsertFreeModels">false</bool>
@@ -1494,7 +1803,7 @@
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000379</UniqueId>
     </Properties>
-    <Item class="StringValue" referent="38">
+    <Item class="StringValue" referent="39">
       <Properties>
         <string name="Name">InsertionHash</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1510,7 +1819,7 @@
       </Properties>
     </Item>
   </Item>
-  <Item class="GamePassService" referent="39">
+  <Item class="GamePassService" referent="40">
     <Properties>
       <string name="Name">GamePassService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1524,7 +1833,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000037a</UniqueId>
     </Properties>
   </Item>
-  <Item class="Debris" referent="40">
+  <Item class="Debris" referent="41">
     <Properties>
       <string name="Name">Debris</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1539,7 +1848,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000037b</UniqueId>
     </Properties>
   </Item>
-  <Item class="CookiesService" referent="41">
+  <Item class="CookiesService" referent="42">
     <Properties>
       <string name="Name">CookiesService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1553,7 +1862,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000037c</UniqueId>
     </Properties>
   </Item>
-  <Item class="Selection" referent="42">
+  <Item class="Selection" referent="43">
     <Properties>
       <string name="Name">Selection</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1567,7 +1876,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000037d</UniqueId>
     </Properties>
   </Item>
-  <Item class="VRService" referent="43">
+  <Item class="VRService" referent="44">
     <Properties>
       <string name="Name">VRService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1586,7 +1895,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000381</UniqueId>
     </Properties>
   </Item>
-  <Item class="ContextActionService" referent="44">
+  <Item class="ContextActionService" referent="45">
     <Properties>
       <string name="Name">ContextActionService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1600,7 +1909,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000382</UniqueId>
     </Properties>
   </Item>
-  <Item class="ScriptService" referent="45">
+  <Item class="ScriptService" referent="46">
     <Properties>
       <string name="Name">Instance</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1614,7 +1923,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000383</UniqueId>
     </Properties>
   </Item>
-  <Item class="AssetService" referent="46">
+  <Item class="AssetService" referent="47">
     <Properties>
       <string name="Name">AssetService</string>
       <bool name="AllowInsertFreeAssets">true</bool>
@@ -1629,7 +1938,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000384</UniqueId>
     </Properties>
   </Item>
-  <Item class="TouchInputService" referent="47">
+  <Item class="TouchInputService" referent="48">
     <Properties>
       <string name="Name">TouchInputService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1643,13 +1952,13 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000386</UniqueId>
     </Properties>
   </Item>
-  <Item class="AvatarSettings" referent="48">
+  <Item class="AvatarSettings" referent="49">
     <Properties>
       <string name="Name">AvatarSettings</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
       <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
       <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
-      <int name="RulesSchemaVersion">0</int>
+      <int name="RulesSchemaVersion">3</int>
       <bool name="DefinesCapabilities">false</bool>
       <BinaryString name="SerializedOverrides">
       </BinaryString>
@@ -1657,7 +1966,7 @@
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000038c</UniqueId>
     </Properties>
-    <Item class="AvatarRules" referent="49">
+    <Item class="AvatarRules" referent="50">
       <Properties>
         <string name="Name">DefaultAvatarRules</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1669,9 +1978,9 @@
         </BinaryString>
         <int64 name="SourceAssetId">-1</int64>
         <BinaryString name="Tags"></BinaryString>
-        <UniqueId name="UniqueId">0c837593221eecc20b0510b800000ea9</UniqueId>
+        <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ee2</UniqueId>
       </Properties>
-      <Item class="AvatarBodyRules" referent="50">
+      <Item class="AvatarBodyRules" referent="51">
         <Properties>
           <string name="Name">AvatarBodyRules</string>
           <token name="AppearanceMode">0</token>
@@ -1713,24 +2022,24 @@
           <int64 name="CustomTorsoId">0</int64>
           <NumberRange name="CustomWidthScale">0.7 1 </NumberRange>
           <NumberRange name="CustomWorldHeight">5.5 5.5 </NumberRange>
-          <int64 name="HeadOverride">-1</int64>
+          <int64 name="HeadOverrideStorage">-1</int64>
           <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
           <bool name="KeepPlayerHead">true</bool>
-          <int64 name="LeftArmOverride">-1</int64>
-          <int64 name="LeftLegOverride">-1</int64>
-          <int64 name="RightArmOverride">-1</int64>
-          <int64 name="RightLegOverride">-1</int64>
+          <int64 name="LeftArmOverrideStorage">-1</int64>
+          <int64 name="LeftLegOverrideStorage">-1</int64>
+          <int64 name="RightArmOverrideStorage">-1</int64>
+          <int64 name="RightLegOverrideStorage">-1</int64>
           <bool name="DefinesCapabilities">false</bool>
           <token name="ScaleMode">0</token>
           <BinaryString name="SerializedOverrides">
           </BinaryString>
           <int64 name="SourceAssetId">-1</int64>
           <BinaryString name="Tags"></BinaryString>
-          <int64 name="TorsoOverride">-1</int64>
-          <UniqueId name="UniqueId">0c837593221eecc20b0510b800000eaa</UniqueId>
+          <int64 name="TorsoOverrideStorage">-1</int64>
+          <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ee3</UniqueId>
         </Properties>
       </Item>
-      <Item class="AvatarCollisionRules" referent="51">
+      <Item class="AvatarCollisionRules" referent="52">
         <Properties>
           <string name="Name">AvatarCollisionRules</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1755,10 +2064,10 @@
           <int64 name="SourceAssetId">-1</int64>
           <BinaryString name="Tags"></BinaryString>
           <token name="TouchAndQueryDetectionMode">0</token>
-          <UniqueId name="UniqueId">0c837593221eecc20b0510b800000eab</UniqueId>
+          <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ee4</UniqueId>
         </Properties>
       </Item>
-      <Item class="AvatarAbilityRules" referent="52">
+      <Item class="AvatarAbilityRules" referent="53">
         <Properties>
           <string name="Name">AvatarAbilityRules</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1776,23 +2085,25 @@
           <bool name="EnableSprinting">true</bool>
           <bool name="EnableSwimming">true</bool>
           <bool name="EnableTurning">true</bool>
+          <bool name="HighFidelityMotionEnabled">false</bool>
           <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
           <bool name="DefinesCapabilities">false</bool>
           <BinaryString name="SerializedOverrides">
           </BinaryString>
           <int64 name="SourceAssetId">-1</int64>
           <BinaryString name="Tags"></BinaryString>
-          <UniqueId name="UniqueId">0c837593221eecc20b0510b800000eac</UniqueId>
+          <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ee5</UniqueId>
         </Properties>
       </Item>
-      <Item class="AvatarAnimationRules" referent="53">
+      <Item class="AvatarAnimationRules" referent="54">
         <Properties>
           <string name="Name">AvatarAnimationRules</string>
           <token name="AnimationClipsMode">0</token>
           <token name="AnimationPacksMode">0</token>
           <BinaryString name="AttributesSerialize"></BinaryString>
           <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
-          <int64 name="ClimbAnimationOverride">-1</int64>
+          <int64 name="CheerEmoteOverride">-1</int64>
+          <int64 name="ClimbAnimationOverrideStorage">-1</int64>
           <bool name="CustomClimbAnimationEnabled">false</bool>
           <int64 name="CustomClimbAnimationId">0</int64>
           <bool name="CustomFallAnimationEnabled">false</bool>
@@ -1813,30 +2124,36 @@
           <int64 name="CustomSwimIdleAnimationId">0</int64>
           <bool name="CustomWalkAnimationEnabled">false</bool>
           <int64 name="CustomWalkAnimationId">0</int64>
-          <int64 name="FallAnimationOverride">-1</int64>
+          <int64 name="Dance2EmoteOverride">-1</int64>
+          <int64 name="Dance3EmoteOverride">-1</int64>
+          <int64 name="DanceEmoteOverride">-1</int64>
+          <int64 name="FallAnimationOverrideStorage">-1</int64>
           <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
-          <int64 name="IdleAltAnimationOverride">-1</int64>
-          <int64 name="IdleAnimationOverride">-1</int64>
-          <int64 name="JumpAnimationOverride">-1</int64>
-          <int64 name="MoodAnimationOverride">-1</int64>
-          <int64 name="RunAnimationOverride">-1</int64>
+          <int64 name="IdleAltAnimationOverrideStorage">-1</int64>
+          <int64 name="IdleAnimationOverrideStorage">-1</int64>
+          <int64 name="JumpAnimationOverrideStorage">-1</int64>
+          <int64 name="LaughEmoteOverride">-1</int64>
+          <int64 name="MoodAnimationOverrideStorage">-1</int64>
+          <int64 name="PointEmoteOverride">-1</int64>
+          <int64 name="RunAnimationOverrideStorage">-1</int64>
           <bool name="DefinesCapabilities">false</bool>
           <BinaryString name="SerializedOverrides">
           </BinaryString>
           <int64 name="SourceAssetId">-1</int64>
-          <int64 name="SwimAnimationOverride">-1</int64>
-          <int64 name="SwimIdleAnimationOverride">-1</int64>
+          <int64 name="SwimAnimationOverrideStorage">-1</int64>
+          <int64 name="SwimIdleAnimationOverrideStorage">-1</int64>
           <BinaryString name="Tags"></BinaryString>
-          <UniqueId name="UniqueId">0c837593221eecc20b0510b800000ead</UniqueId>
-          <int64 name="WalkAnimationOverride">-1</int64>
+          <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ee6</UniqueId>
+          <int64 name="WalkAnimationOverrideStorage">-1</int64>
+          <int64 name="WaveEmoteOverride">-1</int64>
         </Properties>
       </Item>
-      <Item class="AvatarAccessoryRules" referent="54">
+      <Item class="AvatarAccessoryRules" referent="55">
         <Properties>
           <string name="Name">AvatarAccessoryRules</string>
           <token name="AccessoryMode">0</token>
           <BinaryString name="AttributesSerialize"></BinaryString>
-          <int64 name="BackAccessoryOverride">-1</int64>
+          <int64 name="BackAccessoryOverrideStorage">-1</int64>
           <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
           <token name="CustomAccessoryMode">0</token>
           <bool name="CustomBackAccessoryEnabled">false</bool>
@@ -1859,10 +2176,10 @@
           <bool name="EnableSound">true</bool>
           <bool name="EnableSpawnEffects">true</bool>
           <bool name="EnableVFX">true</bool>
-          <int64 name="FaceAccessoryOverride">-1</int64>
-          <int64 name="FrontAccessoryOverride">-1</int64>
-          <int64 name="HairAccessoryOverride">-1</int64>
-          <int64 name="HeadAccessoryOverride">-1</int64>
+          <int64 name="FaceAccessoryOverrideStorage">-1</int64>
+          <int64 name="FrontAccessoryOverrideStorage">-1</int64>
+          <int64 name="HairAccessoryOverrideStorage">-1</int64>
+          <int64 name="HeadAccessoryOverrideStorage">-1</int64>
           <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
           <Vector3 name="LimitBounds">
             <X>0</X>
@@ -1870,25 +2187,25 @@
             <Z>0</Z>
           </Vector3>
           <token name="LimitMethod">1</token>
-          <int64 name="NeckAccessoryOverride">-1</int64>
+          <int64 name="NeckAccessoryOverrideStorage">-1</int64>
           <bool name="DefinesCapabilities">false</bool>
           <BinaryString name="SerializedOverrides">
           </BinaryString>
-          <int64 name="ShoulderAccessoryOverride">-1</int64>
+          <int64 name="ShoulderAccessoryOverrideStorage">-1</int64>
           <int64 name="SourceAssetId">-1</int64>
           <BinaryString name="Tags"></BinaryString>
-          <UniqueId name="UniqueId">0c837593221eecc20b0510b800000eae</UniqueId>
-          <int64 name="WaistAccessoryOverride">-1</int64>
+          <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ee7</UniqueId>
+          <int64 name="WaistAccessoryOverrideStorage">-1</int64>
         </Properties>
       </Item>
-      <Item class="AvatarClothingRules" referent="55">
+      <Item class="AvatarClothingRules" referent="56">
         <Properties>
           <string name="Name">AvatarClothingRules</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
           <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
-          <int64 name="ClassicPantsOverride">-1</int64>
-          <int64 name="ClassicShirtOverride">-1</int64>
-          <int64 name="ClassicTShirtOverride">-1</int64>
+          <int64 name="ClassicPantsOverrideStorage">-1</int64>
+          <int64 name="ClassicShirtOverrideStorage">-1</int64>
+          <int64 name="ClassicTShirtOverrideStorage">-1</int64>
           <token name="ClothingMode">0</token>
           <bool name="CustomClassicPantsAccessoryEnabled">false</bool>
           <int64 name="CustomClassicPantsAccessoryId">0</int64>
@@ -1915,32 +2232,32 @@
           <int64 name="CustomSweaterAccessoryId">0</int64>
           <bool name="CustomTShirtAccessoryEnabled">false</bool>
           <int64 name="CustomTShirtAccessoryId">0</int64>
-          <int64 name="DressSkirtAccessoryOverride">-1</int64>
+          <int64 name="DressSkirtAccessoryOverrideStorage">-1</int64>
           <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
-          <int64 name="JacketAccessoryOverride">-1</int64>
-          <int64 name="LeftShoeAccessoryOverride">-1</int64>
+          <int64 name="JacketAccessoryOverrideStorage">-1</int64>
+          <int64 name="LeftShoeAccessoryOverrideStorage">-1</int64>
           <Vector3 name="LimitBounds">
             <X>0</X>
             <Y>0</Y>
             <Z>0</Z>
           </Vector3>
-          <int64 name="PantsAccessoryOverride">-1</int64>
-          <int64 name="RightShoeAccessoryOverride">-1</int64>
+          <int64 name="PantsAccessoryOverrideStorage">-1</int64>
+          <int64 name="RightShoeAccessoryOverrideStorage">-1</int64>
           <bool name="DefinesCapabilities">false</bool>
           <BinaryString name="SerializedOverrides">
           </BinaryString>
-          <int64 name="ShirtAccessoryOverride">-1</int64>
-          <int64 name="ShortsAccessoryOverride">-1</int64>
+          <int64 name="ShirtAccessoryOverrideStorage">-1</int64>
+          <int64 name="ShortsAccessoryOverrideStorage">-1</int64>
           <int64 name="SourceAssetId">-1</int64>
-          <int64 name="SweaterAccessoryOverride">-1</int64>
-          <int64 name="TShirtAccessoryOverride">-1</int64>
+          <int64 name="SweaterAccessoryOverrideStorage">-1</int64>
+          <int64 name="TShirtAccessoryOverrideStorage">-1</int64>
           <BinaryString name="Tags"></BinaryString>
-          <UniqueId name="UniqueId">0c837593221eecc20b0510b800000eaf</UniqueId>
+          <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ee8</UniqueId>
         </Properties>
       </Item>
     </Item>
   </Item>
-  <Item class="LodDataService" referent="56">
+  <Item class="LodDataService" referent="57">
     <Properties>
       <string name="Name">Instance</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1954,7 +2271,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003be</UniqueId>
     </Properties>
   </Item>
-  <Item class="Packages" referent="57">
+  <Item class="Packages" referent="58">
     <Properties>
       <string name="Name">Packages</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1972,7 +2289,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000390</UniqueId>
     </Properties>
   </Item>
-  <Item class="GuidRegistryService" referent="58">
+  <Item class="GuidRegistryService" referent="59">
     <Properties>
       <string name="Name">GuidRegistryService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -1986,7 +2303,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e2500000391</UniqueId>
     </Properties>
   </Item>
-  <Item class="ConfigureServerService" referent="59">
+  <Item class="ConfigureServerService" referent="60">
     <Properties>
       <string name="Name">ConfigureServerService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2000,7 +2317,7 @@
       <UniqueId name="UniqueId">5c146097571060f00a7981d000000398</UniqueId>
     </Properties>
   </Item>
-  <Item class="DataStoreService" referent="60">
+  <Item class="DataStoreService" referent="61">
     <Properties>
       <string name="Name">DataStoreService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2016,7 +2333,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003bc</UniqueId>
     </Properties>
   </Item>
-  <Item class="HttpService" referent="61">
+  <Item class="HttpService" referent="62">
     <Properties>
       <string name="Name">HttpService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2031,7 +2348,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003b0</UniqueId>
     </Properties>
   </Item>
-  <Item class="Lighting" referent="62">
+  <Item class="Lighting" referent="63">
     <Properties>
       <string name="Name">Lighting</string>
       <Color3 name="Ambient">
@@ -2039,7 +2356,8 @@
         <G>0.27450982</G>
         <B>0.27450982</B>
       </Color3>
-      <BinaryString name="AttributesSerialize">AgAAACYAAABSQlhfTGlnaHRpbmdUZWNobm9sb2d5VW5pZmllZE1pZ3JhdGlvbgMBIAAAAFJCWF9PcmlnaW5hbFRlY2hub2xvZ3lPbkZpbGVMb2FkBAMAAAA=</BinaryString>
+      <float name="AmbientOcclusionIntensity">1</float>
+      <BinaryString name="AttributesSerialize">AQAAACYAAABSQlhfTGlnaHRpbmdUZWNobm9sb2d5VW5pZmllZE1pZ3JhdGlvbgMB</BinaryString>
       <float name="Brightness">3</float>
       <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
       <Color3 name="ColorShift_Bottom">
@@ -2066,6 +2384,7 @@
       <float name="GeographicLatitude">0</float>
       <bool name="GlobalShadows">true</bool>
       <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+      <token name="LightAttenuationMode">0</token>
       <token name="LightingStyle">1</token>
       <Color3 name="OutdoorAmbient">
         <R>0.27450982</R>
@@ -2084,7 +2403,7 @@
       <string name="TimeOfDay">14:30:00</string>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003bd</UniqueId>
     </Properties>
-    <Item class="Sky" referent="63">
+    <Item class="Sky" referent="64">
       <Properties>
         <string name="Name">Sky</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2131,7 +2450,7 @@
         <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003cf</UniqueId>
       </Properties>
     </Item>
-    <Item class="SunRaysEffect" referent="64">
+    <Item class="SunRaysEffect" referent="65">
       <Properties>
         <string name="Name">SunRays</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2148,7 +2467,7 @@
         <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003d0</UniqueId>
       </Properties>
     </Item>
-    <Item class="Atmosphere" referent="65">
+    <Item class="Atmosphere" referent="66">
       <Properties>
         <string name="Name">Atmosphere</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2172,11 +2491,12 @@
         <BinaryString name="SerializedOverrides">
         </BinaryString>
         <int64 name="SourceAssetId">-1</int64>
+        <float name="StartDistance">0</float>
         <BinaryString name="Tags"></BinaryString>
         <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003d1</UniqueId>
       </Properties>
     </Item>
-    <Item class="BloomEffect" referent="66">
+    <Item class="BloomEffect" referent="67">
       <Properties>
         <string name="Name">Bloom</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2194,7 +2514,7 @@
         <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003d2</UniqueId>
       </Properties>
     </Item>
-    <Item class="DepthOfFieldEffect" referent="67">
+    <Item class="DepthOfFieldEffect" referent="68">
       <Properties>
         <string name="Name">DepthOfField</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2214,7 +2534,7 @@
       </Properties>
     </Item>
   </Item>
-  <Item class="ProximityPromptService" referent="68">
+  <Item class="ProximityPromptService" referent="69">
     <Properties>
       <string name="Name">ProximityPromptService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2231,7 +2551,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003bf</UniqueId>
     </Properties>
   </Item>
-  <Item class="ReplicatedStorage" referent="69">
+  <Item class="ReplicatedStorage" referent="70">
     <Properties>
       <string name="Name">ReplicatedStorage</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2244,8 +2564,1373 @@
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000039a</UniqueId>
     </Properties>
+    <Item class="ModuleScript" referent="71">
+      <Properties>
+        <string name="Name">GameAudio</string>
+        <BinaryString name="AttributesSerialize">AgAAABAAAABHYW1lQXVkaW9WZXJzaW9uBgAAAAAAABhADAAAAFNraWxsTGlicmFyeQIUAAAAZ2FtZS1hdWRpby9HYW1lQXVkaW8=</BinaryString>
+        <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+        <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+        <ContentId name="LinkedSource">
+          <null>
+          </null>
+        </ContentId>
+        <bool name="DefinesCapabilities">false</bool>
+        <string name="ScriptGuid">{78899f2b-b7a2-4ea1-a8b6-208872cd7d43}</string>
+        <BinaryString name="SerializedOverrides">
+        </BinaryString>
+        <string name="Source"><![CDATA[-- GameAudio v2: plays a game's sound templates through a mixer on the new Audio API.
+-- Installed as ReplicatedStorage.GameAudio; game code uses
+-- `local GameAudio = require(ReplicatedStorage:WaitForChild("GameAudio", 10))`.
+-- Reinstalling replaces this source, so call the API rather than editing it.
+--
+-- It keeps every promise GameAudio v1 made:
+-- the same five calls, no setup call, no call yields, safe to require on a server
+-- with no client, and `Sound` templates under GameAudio.Sounds keep playing.
+-- What changes is the engine. Each client builds one mixer the first time the module
+-- is required there:
+--
+--   SFX ───────┬─ highpass ─────────────┐
+--   UI ────────┼─ highpass ─────────────┤
+--   Character ─┼─ highpass ─────────────┤
+--              └─> Sidechain (key only) ├─> Master ─> limiter ─> device output
+--   Music ─ highpass ─ compressor <─────┤   (Music 5 dB under the rest)
+--   Environmental ─ highpass ─ compressor   (Environmental 3 dB under the rest)
+--
+-- The settings are Sean Varah's, chosen by ear (2026-10-14, 2026-11-08, 2026-11-09 and 2026-11-21) and
+-- asserted by scripts/test_game_audio_runtime.py, so a change is deliberate.
+--
+-- GameAudio and Sounds are filled in by whatever installs this file. VERSION is
+-- an integer the installers compare: they write this source only over a lower one.
+-- The test fails when this file changes and VERSION does not.
+--
+-- Source: services/creator-agents-service/lib/audio/game_audio.luau. lib/ holds the Luau
+-- libraries Build installs into games, one folder per area; none is a skill or seen by
+-- the model. Each installer embeds a byte-identical copy (scripts/test_game_audio_install.py
+-- checks it), so change it here and copy it into each installer. Owner: Sean Varah.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+
+local VERSION = 6
+
+-- Buses and the duck (D-4, revision 5). SFX, UI and Character key the duck; Music and
+-- Environmental dip. Character carries Roblox's own character sounds (jump, land, run...).
+local BUSES = { "SFX", "UI", "Character", "Music", "Environmental" }
+local KEYS = { SFX = true, UI = true, Character = true }
+local DUCKED = { Music = true, Environmental = true }
+local HIGHPASS_HZ = { SFX = 30, UI = 120, Character = 30, Music = 30, Environmental = 80 }
+local DUCK = { Threshold = -20, Ratio = 3, Attack = 0.010, Release = 0.150, MakeupGain = 0 }
+local LIMITER = { MaxLevel = -1, Release = 0.100 }
+-- Music sits 5 dB under the other buses (0.5623 is -5 dB) and Environmental 3 dB (0.7079 is
+-- -3 dB), so ambience stays about 2 dB over the music rather than 5; every other bus is 0 dB.
+local BUS_GAIN = { Music = 0.5623, Environmental = 0.7079 }
+-- A game's own level for a bus, in dB on top of BUS_GAIN: the GameAudio module's
+-- Level_<bus> attribute (Level_Music = -3). It saves with the place and replicates.
+local LEVEL_PREFIX = "Level_"
+
+local DEFAULT_COOLDOWN = 0.05
+-- 1 s for state changes and sudden breaks; game code passes {fade = 4} to mix a playlist.
+local DEFAULT_FADE = 1
+local LATE_TEMPLATE_WAIT = 5
+local MAX_ONE_SHOT_SECONDS = 30
+
+local RIG_NAME = "GameAudioMixer"
+-- Sounds the server starts live here so every client can find and route them.
+local LIVE_NAME = "GameAudioLive"
+local GROUP_PREFIX = "GameAudio:"
+-- Attributes on the live folder that carry the server's setEnabled state to clients.
+local ENABLED_PREFIX = "Enabled_"
+-- Roblox's character sounds (SoundService.CharacterSoundsUseNewApi, which the install
+-- turns on) play through this emitter in each character. No listener hears LOCAL_GROUP.
+local CHARACTER_EMITTER = "RbxCharacterSoundsEmitter"
+local LOCAL_GROUP = GROUP_PREFIX .. "Local"
+
+local GameAudio = { VERSION = VERSION }
+
+local isClient = RunService:IsClient()
+local enabled = { SFX = true, UI = true, Character = true, Music = true, Environmental = true }
+local lastPlayed = {}
+local active = {}
+local warned = {}
+local bed = nil
+-- Bumped by every music() and stop() call, so a bed whose template arrives late starts
+-- only for the newest request, with that request's options.
+local musicRequest = 0
+local rig = nil
+
+local function warnOnce(key, message)
+	if warned[key] then
+		return
+	end
+	warned[key] = true
+	warn("[GameAudio] " .. message)
+end
+
+-- Every node this module creates is runtime-only. A mixer saved with the place
+-- would come back on every client, next to the one it builds.
+local function make(className, name, parent, props)
+	local instance = Instance.new(className)
+	instance.Name = name
+	instance.Archivable = false
+	for key, value in props or {} do
+		instance[key] = value
+	end
+	instance.Parent = parent
+	return instance
+end
+
+local function child(parent, className, name, props)
+	local existing = parent:FindFirstChild(name)
+	if existing and existing:IsA(className) then
+		for key, value in props or {} do
+			existing[key] = value
+		end
+		return existing
+	end
+	return make(className, name, parent, props)
+end
+
+local function wire(source, target, targetName, parent)
+	local name = "To" .. target.Name .. (targetName or "")
+	local host = parent or source
+	local existing = host:FindFirstChild(name)
+	if existing and existing:IsA("Wire") and existing.SourceInstance == source and existing.TargetInstance == target then
+		return existing
+	end
+	local props = { SourceInstance = source, TargetInstance = target }
+	if targetName then
+		props.TargetName = targetName
+	end
+	return make("Wire", name, host, props)
+end
+
+-- A bus fader's volume: its setting plus the game's Level_<bus>, or 0 when it is off.
+local function busVolume(bus)
+	if not enabled[bus] then
+		return 0
+	end
+	local module = ReplicatedStorage:FindFirstChild("GameAudio")
+	local db = module and module:GetAttribute(LEVEL_PREFIX .. bus)
+	return (BUS_GAIN[bus] or 1) * 10 ^ ((if type(db) == "number" then db else 0) / 20)
+end
+
+-- Finds or builds this client's mixer and resets every setting, so a re-require
+-- after an update can't leave a stale value, such as a bypassed compressor.
+local function buildRig()
+	local folder = child(SoundService, "Folder", RIG_NAME)
+	local master = child(folder, "AudioFader", "Master", { Volume = 1, Bypass = false })
+	local limiter = child(folder, "AudioLimiter", "MasterLimiter", {
+		MaxLevel = LIMITER.MaxLevel,
+		Release = LIMITER.Release,
+		Bypass = false,
+	})
+	local output = child(folder, "AudioDeviceOutput", "Output")
+	wire(master, limiter)
+	wire(limiter, output)
+	local key = child(folder, "AudioFader", "Sidechain", { Volume = 1, Bypass = false })
+
+	local faders = {}
+	local compressors = {}
+	for _, bus in BUSES do
+		local fader = child(folder, "AudioFader", bus, { Volume = busVolume(bus), Bypass = false })
+		local highpass = child(folder, "AudioFilter", bus .. "Highpass", {
+			FilterType = Enum.AudioFilterType.Highpass12dB,
+			Frequency = HIGHPASS_HZ[bus],
+			Q = 0.707,
+			Bypass = false,
+		})
+		wire(fader, highpass)
+		local tail = highpass
+		if DUCKED[bus] then
+			local props = table.clone(DUCK)
+			props.Bypass = false
+			local compressor = child(folder, "AudioCompressor", bus .. "Duck", props)
+			wire(highpass, compressor)
+			wire(key, compressor, "Sidechain")
+			compressors[bus] = compressor
+			tail = compressor
+		end
+		if KEYS[bus] then
+			wire(highpass, key)
+		end
+		wire(tail, master)
+		faders[bus] = fader
+	end
+	return { folder = folder, faders = faders, compressors = compressors, listeners = {} }
+end
+
+-- Spatial sounds reach a bus through a listener on the camera that hears only
+-- this module's emitters for that bus. Other audio (FourD vehicles, the default
+-- listener) uses other interaction groups, so it is never routed twice.
+local function listenerFor(bus)
+	local listener = rig.listeners[bus]
+	local camera = workspace.CurrentCamera
+	if listener and listener.Parent then
+		if camera and listener.Parent ~= camera then
+			listener.Parent = camera
+		end
+		return listener
+	end
+	listener = make("AudioListener", RIG_NAME .. bus, camera or rig.folder, {
+		AudioInteractionGroup = GROUP_PREFIX .. bus,
+	})
+	wire(listener, rig.faders[bus], nil, rig.folder)
+	rig.listeners[bus] = listener
+	return listener
+end
+
+local function templateFolder()
+	-- Found by path, not through `script`: Rebar's playtest harness runs modules
+	-- with a stand-in `script` that answers every index with another stand-in.
+	local module = ReplicatedStorage:FindFirstChild("GameAudio")
+	return module and module:FindFirstChild("Sounds")
+end
+
+local function isTemplate(instance)
+	return typeof(instance) == "Instance" and (instance:IsA("Sound") or instance:IsA("AudioPlayer"))
+end
+
+local function template(name)
+	if isTemplate(name) then
+		return name
+	end
+	if type(name) ~= "string" then
+		return nil
+	end
+	local folder = templateFolder()
+	local found = folder and folder:FindFirstChild(name)
+	return if isTemplate(found) then found else nil
+end
+
+local function kindOf(source)
+	return if source:GetAttribute("Kind") == "music" then "music" else "sfx"
+end
+
+local function busFor(source, kind, opts)
+	local named = opts.bus or source:GetAttribute("Bus")
+	if type(named) == "string" and enabled[named] ~= nil then
+		return named
+	end
+	return if kind == "music" then "Music" else "SFX"
+end
+
+-- A legacy Sound has no audio pins, so it can't be wired into the mixer. A
+-- Sound template plays as an AudioPlayer of the same clip, at the same level.
+local function newPlayer(source, parent)
+	local player
+	if source:IsA("AudioPlayer") then
+		player = source:Clone()
+		player.Archivable = false
+	else
+		player = make("AudioPlayer", source.Name, nil, {
+			Asset = source.SoundId,
+			Volume = source.Volume,
+			PlaybackSpeed = source.PlaybackSpeed,
+			Looping = source.Looped,
+		})
+	end
+	-- StartMs skips the clip's leading silence, measured with its level (curated cards).
+	local startMs = source:GetAttribute("StartMs")
+	if type(startMs) == "number" and startMs > 0 then
+		player.TimePosition = startMs / 1000
+		-- A looping clip wraps to its loop start, so start the loop past the silence too.
+		-- LoopRegion is a range, so it needs an end too. The clip's length isn't known yet (it loads after this), so use 3600 s, longer than any Roblox audio clip; the loop then ends where the clip does.
+		player.LoopRegion = NumberRange.new(startMs / 1000, 3600)
+	end
+	player.Parent = parent
+	return player
+end
+
+local function anchorFor(at)
+	local kind = typeof(at)
+	if kind == "Instance" then
+		if at:IsA("BasePart") or at:IsA("Attachment") then
+			return at, nil
+		end
+		if at:IsA("Model") then
+			local part = at.PrimaryPart or at:FindFirstChildWhichIsA("BasePart", true)
+			if part then
+				return part, nil
+			end
+		end
+		return nil, nil
+	end
+	local position = if kind == "Vector3" then at elseif kind == "CFrame" then at.Position else nil
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	if not position or not terrain then
+		return nil, nil
+	end
+	local anchor = make("Attachment", "GameAudioAt", terrain)
+	anchor.WorldPosition = position
+	return anchor, anchor
+end
+
+local function liveFolder()
+	return child(workspace, "Folder", LIVE_NAME)
+end
+
+-- Connects a player to its bus. On a client, straight into the bus or through an
+-- emitter this client's listener hears. On the server there is no mixer and no
+-- output: every client routes the sound into its own buses, so it is mixed and
+-- ducked like a client sound and heard once. Every client has a mixer
+-- because the install seeds a LocalScript that requires this module.
+local function route(player, bus, anchor)
+	local emitter = nil
+	if anchor then
+		-- The old Sound API's fall-off (Inverse, full volume to 10 studs). Left unset, the
+		-- engine's default curve fades from about 4 studs: 7.5 to 10 dB quieter past 10.
+		emitter = make("AudioEmitter", "GameAudioEmitter", anchor, {
+			AudioInteractionGroup = GROUP_PREFIX .. bus,
+			DistanceAttenuationMode = Enum.DistanceAttenuationMode.Inverse,
+			DistanceAttenuationBounds = NumberRange.new(10, 10000),
+		})
+		wire(player, emitter)
+		if isClient then
+			listenerFor(bus)
+		end
+	elseif isClient then
+		wire(player, rig.faders[bus])
+	end
+	return emitter
+end
+
+-- A client routes a sound the server started. Its children can replicate after
+-- it, in any order, so each one is handled as it arrives. Deciding once, when the
+-- player appears, misses a late Wire and plays a spatial sound twice.
+local function adopt(player)
+	if not player:IsA("AudioPlayer") then
+		return
+	end
+	local function take(node)
+		if not node:IsA("Wire") then
+			return
+		end
+		-- The emitter sits under a part elsewhere in Workspace and can replicate after
+		-- the Wire (StreamingEnabled), so the Wire's target can arrive later.
+		local function check()
+			local bus = player:GetAttribute("Bus")
+			if bus and rig.faders[bus] and node.TargetInstance and node.TargetInstance:IsA("AudioEmitter") then
+				listenerFor(bus)
+			end
+		end
+		check()
+		if not node.TargetInstance then
+			node:GetPropertyChangedSignal("TargetInstance"):Connect(check)
+		end
+	end
+	local function claim()
+		local bus = player:GetAttribute("Bus")
+		if not bus or not rig.faders[bus] then
+			return
+		end
+		for _, node in player:GetChildren() do
+			take(node)
+		end
+		if player:GetAttribute("Spatial") ~= true then
+			-- A client-made Wire under a replicated player stays on this client.
+			wire(player, rig.faders[bus])
+		end
+	end
+	player.ChildAdded:Connect(take)
+	player:GetAttributeChangedSignal("Bus"):Connect(claim)
+	claim()
+end
+
+-- Sets a bus on or off, at its level, on this client: Music fades over 0.2 s, the rest switch at once.
+local function applyEnabled(bus, on)
+	enabled[bus] = on
+	if rig then
+		TweenService:Create(rig.faders[bus], TweenInfo.new(if bus == "Music" then 0.2 else 0), {
+			Volume = busVolume(bus),
+		}):Play()
+	end
+end
+
+local function watchLive()
+	local function watch(folder)
+		for _, player in folder:GetChildren() do
+			adopt(player)
+		end
+		folder.ChildAdded:Connect(adopt)
+		-- setEnabled on the server reaches every client through these attributes,
+		-- as v1's replicated SoundGroups did.
+		for _, bus in BUSES do
+			local function follow()
+				local on = folder:GetAttribute(ENABLED_PREFIX .. bus)
+				if type(on) == "boolean" then
+					applyEnabled(bus, on)
+				end
+			end
+			follow()
+			folder:GetAttributeChangedSignal(ENABLED_PREFIX .. bus):Connect(follow)
+		end
+	end
+	local folder = workspace:FindFirstChild(LIVE_NAME)
+	if folder then
+		watch(folder)
+		return
+	end
+	local connection
+	connection = workspace.ChildAdded:Connect(function(added)
+		if added.Name == LIVE_NAME and added:IsA("Folder") then
+			connection:Disconnect()
+			watch(added)
+		end
+	end)
+end
+
+-- Another character's sounds reach Character through the camera listener, from where it
+-- stands. The local character's emitter goes to a group nothing hears and each of its
+-- players is wired straight into Character, so it is heard once and at full level (from the
+-- camera it would sit under the duck's threshold). Other clients hear it as another
+-- character. Each Wire lives under its player, so a respawn takes it away.
+local function takeCharacterNode(node, own)
+	if node:IsA("AudioEmitter") and node.Name == CHARACTER_EMITTER then
+		node.AudioInteractionGroup = if own then LOCAL_GROUP else GROUP_PREFIX .. "Character"
+		if not own then
+			listenerFor("Character")
+		end
+	elseif own and node:IsA("Wire") then
+		local function flat()
+			local source, target = node.SourceInstance, node.TargetInstance
+			if source and source:IsA("AudioPlayer") and target and target:IsA("AudioEmitter")
+				and target.Name == CHARACTER_EMITTER then
+				wire(source, rig.faders.Character)
+			end
+		end
+		flat()
+		node:GetPropertyChangedSignal("TargetInstance"):Connect(flat)
+	end
+end
+
+local function watchCharacter(character, own)
+	for _, node in character:GetDescendants() do
+		takeCharacterNode(node, own)
+	end
+	character.DescendantAdded:Connect(function(node)
+		takeCharacterNode(node, own)
+	end)
+end
+
+local function watchPlayer(player)
+	local own = player == Players.LocalPlayer
+	if player.Character then
+		watchCharacter(player.Character, own)
+	end
+	player.CharacterAdded:Connect(function(character)
+		watchCharacter(character, own)
+	end)
+end
+
+local function ensureRig()
+	if rig or not isClient then
+		return
+	end
+	rig = buildRig()
+	watchLive()
+	local module = ReplicatedStorage:FindFirstChild("GameAudio")
+	if module then
+		for _, bus in BUSES do
+			module:GetAttributeChangedSignal(LEVEL_PREFIX .. bus):Connect(function()
+				applyEnabled(bus, enabled[bus])
+			end)
+		end
+	end
+	-- Listeners live on the camera; a game that replaces it moves them along, and a
+	-- listener lost with a destroyed camera is rebuilt on the new one.
+	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+		local buses = {}
+		for bus in rig.listeners do
+			table.insert(buses, bus)
+		end
+		for _, bus in buses do
+			local listener = rig.listeners[bus]
+			if listener.Parent then
+				if workspace.CurrentCamera then
+					listener.Parent = workspace.CurrentCamera
+				end
+			else
+				rig.listeners[bus] = nil
+				listenerFor(bus)
+			end
+		end
+	end)
+	for _, player in Players:GetPlayers() do
+		watchPlayer(player)
+	end
+	Players.PlayerAdded:Connect(watchPlayer)
+end
+
+local function parentFor()
+	return if isClient then rig.folder else liveFolder()
+end
+
+-- play(name, {at?, volume?, pitch?, cooldown?, bus?}) -> AudioPlayer?
+function GameAudio.play(name, opts, extra)
+	if name == GameAudio then
+		name, opts = opts, extra
+	end
+	opts = if type(opts) == "table" then opts else {}
+	ensureRig()
+	local source = template(name)
+	if not source then
+		warnOnce("missing:" .. tostring(name), `no sound named "{tostring(name)}"; add it with the game-audio install script`)
+		return nil
+	end
+	local kind = kindOf(source)
+	local bus = busFor(source, kind, opts)
+	if not enabled[bus] then
+		return nil
+	end
+	local key = if type(name) == "string" then name else source
+	local now = os.clock()
+	local cooldown = if type(opts.cooldown) == "number" then opts.cooldown else DEFAULT_COOLDOWN
+	local last = lastPlayed[key]
+	if last and now - last < cooldown then
+		return nil
+	end
+	lastPlayed[key] = now
+
+	local player = newPlayer(source, nil)
+	if type(opts.volume) == "number" then
+		-- AudioPlayer and Sound both take 0-10 and cap anything else without an error.
+		player.Volume = math.clamp(opts.volume, 0, 10)
+	end
+	if type(opts.pitch) == "number" and opts.pitch > 0 then
+		player.PlaybackSpeed = opts.pitch
+	end
+	local anchor, ownedAnchor = nil, nil
+	if opts.at ~= nil then
+		anchor, ownedAnchor = anchorFor(opts.at)
+	end
+	-- Set before parenting, so they replicate with the player.
+	player:SetAttribute("Bus", bus)
+	player:SetAttribute("Spatial", anchor ~= nil)
+	player.Parent = parentFor()
+	local emitter = route(player, bus, anchor)
+
+	local finished = false
+	local function forget()
+		if finished then
+			return
+		end
+		finished = true
+		active[player] = nil
+		if emitter then
+			emitter:Destroy()
+		end
+		if ownedAnchor then
+			ownedAnchor:Destroy()
+		end
+	end
+	local function cleanup()
+		if not finished then
+			forget()
+			player:Destroy()
+		end
+	end
+	player.Destroying:Once(forget)
+	-- A spatial sound goes with the part it plays at, as v1's Sound under its anchor did.
+	if emitter then
+		emitter.Destroying:Once(cleanup)
+	end
+	-- A looped player lives until game code destroys it. Stopping it is a pause,
+	-- and Play resumes it on the same route.
+	if not player.Looping then
+		player.Ended:Once(cleanup)
+		local length = player.TimeLength
+		local lifetime = if length > 0 then length / player.PlaybackSpeed + 1 else MAX_ONE_SHOT_SECONDS
+		task.delay(lifetime, cleanup)
+	end
+
+	active[player] = true
+	-- Starts by itself once the clip loads, without yielding.
+	player:Play()
+	return player
+end
+
+local function fadeOutBed(fade)
+	local old = bed
+	bed = nil
+	if not old then
+		return
+	end
+	local player = old.player
+	if fade <= 0 or not player.Parent then
+		player:Destroy()
+		return
+	end
+	local tween = TweenService:Create(player, TweenInfo.new(fade), { Volume = 0 })
+	tween.Completed:Once(function()
+		player:Destroy()
+	end)
+	tween:Play()
+end
+
+local function startBed(name, source, fade, loop)
+	local player = newPlayer(source, nil)
+	-- A bed loops even when its template doesn't, so a clip inserted unlooped still loops.
+	-- A playlist plays each track with {loop = false} and starts the next on Ended.
+	player.Looping = loop
+	local bus = busFor(source, "music", {})
+	player:SetAttribute("Bus", bus)
+	player:SetAttribute("Spatial", false)
+	local target = player.Volume
+	player.Volume = if fade > 0 then 0 else target
+	player.Parent = parentFor()
+	route(player, bus, nil)
+	player:Play()
+	if fade > 0 then
+		TweenService:Create(player, TweenInfo.new(fade), { Volume = target }):Play()
+	end
+	bed = { name = name, player = player }
+	return player
+end
+
+-- music(name?, {fade?, loop?}) -> AudioPlayer?; one bed at a time, crossfaded, looping
+-- unless loop is false. music(nil) fades it out.
+function GameAudio.music(name, opts, extra)
+	if name == GameAudio then
+		name, opts = opts, extra
+	end
+	opts = if type(opts) == "table" then opts else {}
+	ensureRig()
+	local fade = if type(opts.fade) == "number" and opts.fade >= 0 then opts.fade else DEFAULT_FADE
+	local loop = opts.loop ~= false
+	if bed and bed.name == name and bed.player.Parent and (bed.player.Looping or bed.player.IsPlaying) then
+		-- Same bed: keep it playing, but take this call's loop setting.
+		bed.player.Looping = loop
+		return bed.player
+	end
+	musicRequest += 1
+	local request = musicRequest
+	fadeOutBed(fade)
+	if name == nil then
+		return nil
+	end
+	local source = template(name)
+	if source then
+		return startBed(name, source, fade, loop)
+	end
+	-- A client can start before the templates replicate; pick the bed up when
+	-- it arrives, in the background and for a bounded time.
+	task.spawn(function()
+		local deadline = os.clock() + LATE_TEMPLATE_WAIT
+		while os.clock() < deadline and musicRequest == request and bed == nil do
+			task.wait(0.25)
+			local late = template(name)
+			if late and musicRequest == request and bed == nil then
+				startBed(name, late, fade, loop)
+				return
+			end
+		end
+		if musicRequest == request and bed == nil then
+			warnOnce("missing:" .. tostring(name), `no sound named "{tostring(name)}"; add it with the game-audio install script`)
+		end
+	end)
+	return nil
+end
+
+-- stop({fade?}): the bed and every playing sound from play().
+function GameAudio.stop(opts, extra)
+	if opts == GameAudio then
+		opts = extra
+	end
+	opts = if type(opts) == "table" then opts else {}
+	musicRequest += 1
+	fadeOutBed(if type(opts.fade) == "number" then opts.fade else 0)
+	local playing = {}
+	for player in active do
+		table.insert(playing, player)
+	end
+	for _, player in playing do
+		player:Destroy()
+	end
+end
+
+-- setEnabled("music" | "sfx" | bus name, on). "sfx" covers every bus but Music, as
+-- v1's SFX group covered every sound that wasn't music; that now includes Roblox's
+-- character sounds.
+function GameAudio.setEnabled(kind, on, extra)
+	if kind == GameAudio then
+		kind, on = on, extra
+	end
+	local buses = if kind == "music"
+		then { "Music" }
+		elseif kind == "sfx" then { "SFX", "UI", "Character", "Environmental" }
+		elseif type(kind) == "string" and enabled[kind] ~= nil then { kind }
+		else nil
+	if not buses then
+		warnOnce("kind:" .. tostring(kind), `setEnabled expects "music", "sfx" or a bus name, got {tostring(kind)}`)
+		return
+	end
+	ensureRig()
+	for _, bus in buses do
+		applyEnabled(bus, on ~= false)
+		if not isClient then
+			liveFolder():SetAttribute(ENABLED_PREFIX .. bus, on ~= false)
+		end
+	end
+end
+
+-- The client's mixer is built here, on first require, so game code that only plays
+-- from the server still has a client to route its sounds.
+if isClient and RunService:IsRunning() and Players.LocalPlayer then
+	ensureRig()
+end
+
+return GameAudio
+]]></string>
+        <int64 name="SourceAssetId">-1</int64>
+        <BinaryString name="Tags"></BinaryString>
+        <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ef3</UniqueId>
+      </Properties>
+      <Item class="Folder" referent="72">
+        <Properties>
+          <string name="Name">Sounds</string>
+          <BinaryString name="AttributesSerialize">AQAAAAwAAABTa2lsbExpYnJhcnkCFAAAAGdhbWUtYXVkaW8vR2FtZUF1ZGlv</BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <Content name="ExplorerIconContent">
+            <null>
+            </null>
+          </Content>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <Color3 name="IconTint">
+            <R>0</R>
+            <G>0</G>
+            <B>0</B>
+          </Color3>
+          <bool name="DefinesCapabilities">false</bool>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ef4</UniqueId>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Folder" referent="73">
+      <Properties>
+        <string name="Name">Raytracer</string>
+        <BinaryString name="AttributesSerialize"></BinaryString>
+        <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+        <Content name="ExplorerIconContent">
+          <null>
+          </null>
+        </Content>
+        <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+        <Color3 name="IconTint">
+          <R>0</R>
+          <G>0</G>
+          <B>0</B>
+        </Color3>
+        <bool name="DefinesCapabilities">false</bool>
+        <BinaryString name="SerializedOverrides">
+        </BinaryString>
+        <int64 name="SourceAssetId">-1</int64>
+        <BinaryString name="Tags"></BinaryString>
+        <UniqueId name="UniqueId">00000000000000000000000000000000</UniqueId>
+      </Properties>
+      <Item class="ModuleScript" referent="74">
+        <Properties>
+          <string name="Name">Config</string>
+          <BinaryString name="AttributesSerialize"></BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <ContentId name="LinkedSource">
+            <null>
+            </null>
+          </ContentId>
+          <bool name="DefinesCapabilities">false</bool>
+          <string name="ScriptGuid"></string>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <string name="Source"><![CDATA[return {
+	-- quality presets: width, height, max bounces
+	Presets = {
+		{ name = "Low", w = 240, h = 135, bounces = 3 },
+		{ name = "Medium", w = 320, h = 180, bounces = 5 },
+		{ name = "High", w = 480, h = 270, bounces = 6 },
+		{ name = "Ultra", w = 640, h = 360, bounces = 8 },
+	},
+	DefaultPreset = 2,
+	Workers = 6,
+	BudgetSeconds = 0.004, -- trace time per worker per frame
+	MaxSamples = 1024,
+	SettleSeconds = 0.2, -- camera must be still this long before tracing
+	MaxDistance = 2000,
+	Exposure = 1.0,
+	SunStrength = 3.5,
+	SunRadius = 0.015, -- angular size, controls shadow softness
+	SkyStrength = 0.9,
+	EmissionStrength = 5,
+	FireflyClamp = 6,
+	-- the clean preview is shown up to BlendStart samples, then fades into path tracing
+	BlendStart = 8,
+	BlendEnd = 48,
+	Aperture = 0, -- studs; above 0 enables depth of field
+	FocusDistance = 30,
+	-- surface lighting
+	TexelsPerStud = 3,
+	MaxTile = 192, -- largest texture side for one face
+	AtlasSize = 1024,
+	MaxFaces = 250,
+	BakePasses = 16,
+	RaysPerPass = 6,
+	ShadowSoftness = 0.04,
+	BounceStrength = 1,
+	ReflectStrength = 1,
+	Opacity = 0.93, -- below 1 lets a little of the part's material texture show
+}
+]]></string>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">693c9c5ffc11c4e2cb1e93aa00000003</UniqueId>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="75">
+        <Properties>
+          <string name="Name">Core</string>
+          <BinaryString name="AttributesSerialize"></BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <ContentId name="LinkedSource">
+            <null>
+            </null>
+          </ContentId>
+          <bool name="DefinesCapabilities">false</bool>
+          <string name="ScriptGuid"></string>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <string name="Source"><![CDATA[--!strict
+-- Pure math, no engine types, so it can be unit tested outside Roblox.
+local Core = {}
+
+function Core.srgbToLinear(c: number): number
+	return if c <= 0.04045 then c / 12.92 else ((c + 0.055) / 1.055) ^ 2.4
+end
+
+function Core.linearToSrgb(c: number): number
+	return if c <= 0.0031308 then c * 12.92 else 1.055 * c ^ (1 / 2.4) - 0.055
+end
+
+-- Narkowicz ACES filmic fit
+function Core.aces(x: number): number
+	local v = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)
+	return math.clamp(v, 0, 1)
+end
+
+function Core.schlick(f0: number, cosTheta: number): number
+	local m = math.clamp(1 - cosTheta, 0, 1)
+	return f0 + (1 - f0) * m * m * m * m * m
+end
+
+function Core.f0FromIor(ior: number): number
+	local r = (ior - 1) / (ior + 1)
+	return r * r
+end
+
+-- Smith masking term for one direction (GGX)
+function Core.smithG1(nDotX: number, alpha: number): number
+	local a2 = alpha * alpha
+	return 2 * nDotX / (nDotX + math.sqrt(a2 + (1 - a2) * nDotX * nDotX))
+end
+
+-- cos(theta) of a half vector sampled from the GGX distribution
+function Core.ggxCosTheta(u: number, alpha: number): number
+	return math.sqrt((1 - u) / (1 + (alpha * alpha - 1) * u))
+end
+
+return Core
+]]></string>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">66aace8a02074129cb1e93aa00000004</UniqueId>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="76">
+        <Properties>
+          <string name="Name">Tracer</string>
+          <BinaryString name="AttributesSerialize"></BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <ContentId name="LinkedSource">
+            <null>
+            </null>
+          </ContentId>
+          <bool name="DefinesCapabilities">false</bool>
+          <string name="ScriptGuid"></string>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <string name="Source"><![CDATA[--!native
+--!optimize 2
+-- Path tracer over real workspace geometry. Safe to call from parallel Luau.
+local Core = require(script.Parent.Core)
+local Config = require(script.Parent.Config)
+
+local Tracer = {}
+
+local schlick, clamp, sqrt, cos, sin, max = Core.schlick, math.clamp, math.sqrt, math.cos, math.sin, math.max
+local TAU = math.pi * 2
+local ZERO, ONE = Vector3.zero, Vector3.one
+
+export type Env = {
+	sunDir: Vector3, sunColor: Vector3,
+	zenith: Vector3, horizon: Vector3, ground: Vector3,
+	params: RaycastParams,
+	terrain: { [string]: Vector3 },
+}
+
+local function toLinear(c: Color3): Vector3
+	return Vector3.new(Core.srgbToLinear(c.R), Core.srgbToLinear(c.G), Core.srgbToLinear(c.B))
+end
+Tracer.toLinear = toLinear
+
+-- defaults per material: roughness, metallic
+local MATERIALS = {
+	[Enum.Material.Metal] = { 0.3, 1 },
+	[Enum.Material.DiamondPlate] = { 0.4, 1 },
+	[Enum.Material.CorrodedMetal] = { 0.7, 0.7 },
+	[Enum.Material.Foil] = { 0.15, 1 },
+	[Enum.Material.SmoothPlastic] = { 0.25, 0 },
+	[Enum.Material.Plastic] = { 0.45, 0 },
+	[Enum.Material.Glass] = { 0.02, 0 },
+	[Enum.Material.Ice] = { 0.08, 0 },
+	[Enum.Material.Marble] = { 0.15, 0 },
+	[Enum.Material.Wood] = { 0.6, 0 },
+	[Enum.Material.WoodPlanks] = { 0.55, 0 },
+}
+local DEFAULT = { 0.85, 0 }
+
+local function surface(env, part: BasePart, material: Enum.Material)
+	local albedo, rough, metal, transparency = ZERO, 1, 0, 0
+	if part:IsA("Terrain") then
+		albedo = env.terrain[material.Name] or Vector3.one * 0.3
+		if material == Enum.Material.Water then
+			rough, transparency = 0.02, 0.85
+		else
+			rough = 0.9
+		end
+	else
+		local m = MATERIALS[material] or DEFAULT
+		albedo = toLinear(part.Color)
+		rough = part:GetAttribute("Roughness") or m[1]
+		metal = part:GetAttribute("Metallic") or m[2]
+		transparency = part.Transparency
+		local r = part.Reflectance
+		if r > 0 then
+			metal = max(metal, r)
+			rough *= 1 - r
+		end
+	end
+	local emission = if material == Enum.Material.Neon then Config.EmissionStrength else 0
+	emission = part:GetAttribute("Emission") or emission
+	return albedo, clamp(rough, 0.02, 1), clamp(metal, 0, 1), transparency, emission, part:GetAttribute("IOR") or 1.5
+end
+
+local function basis(n: Vector3): (Vector3, Vector3)
+	local up = if math.abs(n.Y) < 0.99 then Vector3.yAxis else Vector3.xAxis
+	local t = up:Cross(n).Unit
+	return t, n:Cross(t)
+end
+
+local function aroundAxis(n: Vector3, cosT: number, phi: number): Vector3
+	local t, b = basis(n)
+	local s = sqrt(max(0, 1 - cosT * cosT))
+	return t * (cos(phi) * s) + b * (sin(phi) * s) + n * cosT
+end
+
+local function sky(env: Env, dir: Vector3, includeSun: boolean): Vector3
+	local y = dir.Y
+	local c
+	if y >= 0 then
+		c = env.horizon:Lerp(env.zenith, sqrt(y))
+	else
+		c = env.horizon:Lerp(env.ground, clamp(-y * 4, 0, 1))
+	end
+	c *= Config.SkyStrength
+	if includeSun and dir:Dot(env.sunDir) > cos(Config.SunRadius * 2) then
+		c += env.sunColor * 8
+	end
+	return c
+end
+
+-- fraction of sunlight reaching a point (transparent parts let some through)
+local function sunVisibility(env: Env, origin: Vector3, rng: Random): number
+	local dir = aroundAxis(env.sunDir, 1 - rng:NextNumber() * (1 - cos(Config.SunRadius)), rng:NextNumber() * TAU)
+	local visibility = 1
+	for _ = 1, 4 do
+		local hit = workspace:Raycast(origin, dir * Config.MaxDistance, env.params)
+		if not hit then
+			return visibility
+		end
+		local part = hit.Instance :: BasePart
+		local t = if part:IsA("Terrain") then 0 else part.Transparency
+		if t <= 0.01 then
+			return 0
+		end
+		visibility *= t
+		origin = hit.Position + dir * 0.01
+	end
+	return 0
+end
+
+local function refract(d: Vector3, n: Vector3, eta: number): Vector3?
+	local c = -d:Dot(n)
+	local k = 1 - eta * eta * (1 - c * c)
+	if k < 0 then
+		return nil
+	end
+	return (d * eta + n * (eta * c - sqrt(k))).Unit
+end
+
+-- walk a refracted ray through a solid part and return where it leaves
+local function exitPart(part: BasePart, origin: Vector3, dir: Vector3, ior: number): (Vector3, Vector3)
+	local include = RaycastParams.new()
+	include.FilterType = Enum.RaycastFilterType.Include
+	include.FilterDescendantsInstances = { part }
+	local reach = part.Size.Magnitude + 1
+	for _ = 1, 4 do
+		local back = workspace:Raycast(origin + dir * reach, -dir * reach, include)
+		if not back then
+			break
+		end
+		local n = back.Normal -- points out of the part
+		local out = refract(dir, -n, ior)
+		if out then
+			return back.Position + out * 0.01, out
+		end
+		-- total internal reflection
+		origin = back.Position - n * 0.01
+		dir = (dir - n * (2 * dir:Dot(n))).Unit
+	end
+	return origin + dir * reach, dir
+end
+
+function Tracer.radiance(env: Env, origin: Vector3, dir: Vector3, bounces: number, rng: Random): Vector3
+	local light, through = ZERO, ONE
+	local specular = true -- sun disk is only seen by camera and mirror rays, avoiding double counting
+
+	for bounce = 1, bounces do
+		local hit = workspace:Raycast(origin, dir * Config.MaxDistance, env.params)
+		if not hit then
+			light += through * sky(env, dir, specular)
+			break
+		end
+		local part = hit.Instance :: BasePart
+		local albedo, rough, metal, transparency, emission, ior = surface(env, part, hit.Material)
+		local n, p = hit.Normal, hit.Position
+		if transparency >= 0.999 then
+			origin = p + dir * 0.01 -- fully invisible parts do not bend light
+			continue
+		end
+		if emission > 0 then
+			light += through * albedo * emission
+		end
+
+		local v = -dir
+		local nv = max(n:Dot(v), 1e-4)
+
+		if transparency > 0.01 and rng:NextNumber() < transparency then
+			if rng:NextNumber() < schlick(Core.f0FromIor(ior), nv) then
+				dir = (dir + n * (2 * nv)).Unit
+				origin = p + n * 0.01
+			else
+				local inside = refract(dir, n, 1 / ior) or dir
+				through *= ONE:Lerp(albedo, 0.6)
+				if part:IsA("Terrain") then
+					origin, dir = p + inside * 0.05, inside
+					env.params.IgnoreWater = true
+				else
+					origin, dir = exitPart(part, p + inside * 0.01, inside, ior)
+				end
+			end
+			specular = true
+		else
+			local f0 = Vector3.one * 0.04
+			f0 = f0:Lerp(albedo, metal)
+			local fm = (f0.X + f0.Y + f0.Z) / 3
+			local pSpec = if metal >= 0.99 then 1 else clamp(schlick(fm, nv), 0.2, 0.9)
+			origin = p + n * 0.01
+
+			if rng:NextNumber() < pSpec then
+				local alpha = rough * rough
+				local h = aroundAxis(n, Core.ggxCosTheta(rng:NextNumber(), alpha), rng:NextNumber() * TAU)
+				local vh = v:Dot(h)
+				local l = h * (2 * vh) - v
+				local nl, nh = n:Dot(l), n:Dot(h)
+				specular = rough < 0.2
+				local ns = n:Dot(env.sunDir)
+				-- rough lobes would almost never hit the tiny sun, so light them directly
+				if not specular and ns > 0 then
+					local hs = (v + env.sunDir).Unit
+					local nhs, a2 = max(n:Dot(hs), 0), alpha * alpha
+					local den = nhs * nhs * (a2 - 1) + 1
+					local d = a2 / (math.pi * den * den)
+					local fs = f0 + (ONE - f0) * (schlick(0, v:Dot(hs)))
+					local scale = d * Core.smithG1(nv, alpha) * Core.smithG1(ns, alpha) / (4 * nv * pSpec)
+					light += through * fs * env.sunColor * (scale * sunVisibility(env, origin, rng))
+				end
+				if nl <= 0 or vh <= 0 then
+					break
+				end
+				local m = 1 - vh
+				local f = f0 + (ONE - f0) * (m * m * m * m * m)
+				local g = Core.smithG1(nv, alpha) * Core.smithG1(nl, alpha)
+				through *= f * (g * vh / (nv * max(nh, 1e-4)) / pSpec)
+				dir = l.Unit
+			else
+				local diffuse = albedo * ((1 - metal) * (1 - schlick(0.04, nv)) / (1 - pSpec))
+				local ns = n:Dot(env.sunDir)
+				if ns > 0 then
+					light += through * diffuse * env.sunColor * (ns / math.pi * sunVisibility(env, origin, rng))
+				end
+				through *= diffuse
+				dir = aroundAxis(n, sqrt(rng:NextNumber()), rng:NextNumber() * TAU)
+				specular = false
+			end
+		end
+
+		-- Russian roulette
+		if bounce > 2 then
+			local q = clamp(max(through.X, through.Y, through.Z), 0.05, 1)
+			if rng:NextNumber() > q then
+				break
+			end
+			through /= q
+		end
+	end
+
+	local peak = max(light.X, light.Y, light.Z)
+	if peak > Config.FireflyClamp then
+		light *= Config.FireflyClamp / peak
+	end
+	return light
+end
+
+-- Noise-free approximation (no random bounces), shown until path tracing has enough samples
+local center = { NextNumber = function() return 0 end }
+
+function Tracer.preview(env: Env, origin: Vector3, dir: Vector3): Vector3
+	local through = ONE
+	for _ = 1, 5 do
+		local hit = workspace:Raycast(origin, dir * Config.MaxDistance, env.params)
+		if not hit then
+			return through * sky(env, dir, true)
+		end
+		local part = hit.Instance :: BasePart
+		local albedo, rough, metal, transparency, emission, ior = surface(env, part, hit.Material)
+		local n, p = hit.Normal, hit.Position
+		if transparency >= 0.999 then
+			origin = p + dir * 0.01
+		elseif transparency > 0.5 then
+			local inside = refract(dir, n, 1 / ior) or dir
+			through *= ONE:Lerp(albedo, 0.6)
+			if part:IsA("Terrain") then
+				origin, dir = p + inside * 0.05, inside
+				env.params.IgnoreWater = true
+			else
+				origin, dir = exitPart(part, p + inside * 0.01, inside, ior)
+			end
+		elseif metal > 0.5 and rough < 0.45 then
+			through *= albedo
+			origin, dir = p + n * 0.01, (dir - n * (2 * dir:Dot(n))).Unit
+		else
+			local ambient = env.ground:Lerp(env.horizon:Lerp(env.zenith, 0.5), n.Y * 0.5 + 0.5) * Config.SkyStrength
+			local ns = n:Dot(env.sunDir)
+			local direct = if ns > 0 then env.sunColor * (ns / math.pi * sunVisibility(env, p + n * 0.01, center)) else ZERO
+			return through * albedo * (ambient + direct + ONE * emission)
+		end
+	end
+	return through * sky(env, dir, false)
+end
+
+return Tracer
+]]></string>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">63c6134fd85ec34bcb1e93aa00000005</UniqueId>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="77">
+        <Properties>
+          <string name="Name">Lightmap</string>
+          <BinaryString name="AttributesSerialize"></BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <ContentId name="LinkedSource">
+            <null>
+            </null>
+          </ContentId>
+          <bool name="DefinesCapabilities">false</bool>
+          <string name="ScriptGuid"></string>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <string name="Source"><![CDATA[--!native
+--!optimize 2
+-- Lighting for one block face, stored as a texture overlay (shadow, occlusion, bounce, reflection)
+local Core = require(script.Parent.Core)
+local Config = require(script.Parent.Config)
+local Tracer = require(script.Parent.Tracer)
+
+local Lightmap = {}
+local clamp, sqrt, max, cos, sin = math.clamp, math.sqrt, math.max, math.cos, math.sin
+local TAU = math.pi * 2
+
+local function visibility(env, origin: Vector3, dir: Vector3): number
+	local light = 1
+	for _ = 1, 4 do
+		local hit = workspace:Raycast(origin, dir * Config.MaxDistance, env.params)
+		if not hit then
+			return light
+		end
+		local t = if hit.Instance:IsA("Terrain") then 0 else hit.Instance.Transparency
+		if t <= 0.01 then
+			return 0
+		end
+		light *= t
+		origin = hit.Position + dir * 0.01
+	end
+	return 0
+end
+
+local function basis(n: Vector3)
+	local up = if math.abs(n.Y) < 0.99 then Vector3.yAxis else Vector3.xAxis
+	local t = up:Cross(n).Unit
+	return t, n:Cross(t)
+end
+
+local function position(face, x: number, y: number): Vector3
+	return face.corner + face.u * ((x + 0.5) / face.w) + face.v * ((y + 0.5) / face.h) + face.n * 0.05
+end
+
+function Lightmap.new(face)
+	local count = face.w * face.h
+	face.passes = 0
+	face.sun = table.create(count, 0) -- sun visibility
+	face.gi = table.create(count, Vector3.zero) -- light arriving from sky, bounces and neon
+	face.mirror = table.create(count, false)
+end
+
+local function skyColor(env, dir: Vector3): Vector3
+	if dir.Y >= 0 then
+		return env.horizon:Lerp(env.zenith, sqrt(dir.Y)) * Config.SkyStrength
+	end
+	return env.ground
+end
+
+function Lightmap.sample(env, face, i: number)
+	local p = position(face, i % face.w, i // face.w)
+	local n, k = face.n, face.passes
+	-- rotate the sample pattern per texel: breaks up banding, the blur removes the grain
+	local turn = (i * 0.61803398875) % 1
+	if n:Dot(env.sunDir) > 0 then
+		local t, b = basis(env.sunDir)
+		local r, a = sqrt((k + 0.5) / Config.BakePasses) * Config.ShadowSoftness, (k * 0.381966 + turn) * TAU
+		local dir = (env.sunDir + t * (r * cos(a)) + b * (r * sin(a))).Unit
+		face.sun[i + 1] += visibility(env, p, dir)
+	end
+	local t, b = basis(n)
+	local total = Vector3.zero
+	for j = 1, Config.RaysPerPass do
+		local s = k * Config.RaysPerPass + j
+		local u1, u2 = (0.5 + s * 0.754877666) % 1, (turn + s * 0.569840296) % 1
+		local r, a = sqrt(u1), u2 * TAU
+		local dir = t * (r * cos(a)) + b * (r * sin(a)) + n * sqrt(1 - u1)
+		local hit = workspace:Raycast(p, dir * Config.MaxDistance, env.params)
+		if not hit then
+			total += skyColor(env, dir)
+			continue
+		end
+		local part = hit.Instance
+		if part:IsA("Terrain") then
+			continue
+		end
+		local albedo = Tracer.toLinear(part.Color)
+		if hit.Material == Enum.Material.Neon then
+			total += albedo * Config.EmissionStrength
+		else
+			local incoming = skyColor(env, hit.Normal) * 0.35
+			local ns = hit.Normal:Dot(env.sunDir)
+			if ns > 0 then
+				incoming += env.sunColor * (ns / math.pi * visibility(env, hit.Position + hit.Normal * 0.05, env.sunDir))
+			end
+			total += albedo * incoming * Config.BounceStrength
+		end
+	end
+	face.gi[i + 1] += total
+end
+
+-- view dependent reflection for texel i
+function Lightmap.reflect(env, face, i: number, eye: Vector3)
+	local p = position(face, i % face.w, i // face.w)
+	local v = (eye - p).Unit
+	local cosV = face.n:Dot(v)
+	if cosV <= 0 then
+		face.mirror[i + 1] = false
+		return
+	end
+	local strength = Core.schlick(face.f0, cosV) * (1 - face.rough) * Config.ReflectStrength
+	local color = Tracer.preview(env, p, (face.n * (2 * cosV) - v).Unit) * Config.Exposure
+	face.mirror[i + 1] = { color, clamp(strength, 0, 0.85) }
+end
+
+local function srgb(c: Vector3): (number, number, number)
+	return Core.linearToSrgb(Core.aces(c.X)), Core.linearToSrgb(Core.aces(c.Y)), Core.linearToSrgb(Core.aces(c.Z))
+end
+
+-- final surface colour as RGBA, plus a 1px gutter so atlas neighbours never bleed in
+function Lightmap.encode(env, face): buffer
+	local w, h = face.w, face.h
+	local out = buffer.create((w + 2) * (h + 2) * 4)
+	local passes = max(face.passes, 1)
+	local rays = passes * Config.RaysPerPass
+	local ndl = max(face.n:Dot(env.sunDir), 0)
+	local alpha = Config.Opacity * 255
+	local radius = if face.passes < 4 then 2 else 1
+	for y = -1, h do
+		for x = -1, w do
+			local cx, cy = clamp(x, 0, w - 1), clamp(y, 0, h - 1)
+			local sun, gi, weight = 0, Vector3.zero, 0
+			for oy = -radius, radius do
+				for ox = -radius, radius do
+					local i = clamp(cy + oy, 0, h - 1) * w + clamp(cx + ox, 0, w - 1) + 1
+					local k = (radius + 1 - math.abs(ox)) * (radius + 1 - math.abs(oy))
+					sun += face.sun[i] * k
+					gi += face.gi[i] * k
+					weight += k
+				end
+			end
+			local direct = env.sunColor * (ndl / math.pi * sun / weight / passes)
+			local color = face.albedo * (direct + gi / (weight * rays)) * Config.Exposure
+			local mirror = face.mirror[cy * w + cx + 1]
+			if mirror then
+				color = color:Lerp(mirror[1], mirror[2])
+			end
+			local r, g, b = srgb(color)
+			local at = ((y + 1) * (w + 2) + x + 1) * 4
+			buffer.writeu8(out, at, clamp(r * 255 + 0.5, 0, 255))
+			buffer.writeu8(out, at + 1, clamp(g * 255 + 0.5, 0, 255))
+			buffer.writeu8(out, at + 2, clamp(b * 255 + 0.5, 0, 255))
+			buffer.writeu8(out, at + 3, alpha)
+		end
+	end
+	return out
+end
+
+return Lightmap
+]]></string>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">294cbc86b7be9d3fcb1e96b600000000</UniqueId>
+        </Properties>
+      </Item>
+    </Item>
   </Item>
-  <Item class="ServerScriptService" referent="70">
+  <Item class="ServerScriptService" referent="78">
     <Properties>
       <string name="Name">ServerScriptService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2259,8 +3944,69 @@
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000039b</UniqueId>
     </Properties>
+    <Item class="Script" referent="79">
+      <Properties>
+        <string name="Name">DemoScene</string>
+        <BinaryString name="AttributesSerialize"></BinaryString>
+        <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+        <bool name="Disabled">false</bool>
+        <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+        <ContentId name="LinkedSource">
+          <null>
+          </null>
+        </ContentId>
+        <token name="RunContext">0</token>
+        <bool name="DefinesCapabilities">false</bool>
+        <string name="ScriptGuid"></string>
+        <BinaryString name="SerializedOverrides">
+        </BinaryString>
+        <string name="Source"><![CDATA[-- Showcase objects for the raytracer. Delete this script if you use your own map.
+if workspace:FindFirstChild("RaytraceDemo") then
+	return
+end
+
+local model = Instance.new("Model")
+model.Name = "RaytraceDemo"
+
+local function part(name, size, position, color, material, extra)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.Size = size
+	p.Position = position
+	p.Color = color
+	p.Material = material
+	for key, value in extra or {} do
+		p[key] = value
+	end
+	p.Parent = model
+	return p
+end
+
+local ball = { Shape = Enum.PartType.Ball }
+local S = Enum.Material.SmoothPlastic
+
+part("Floor", Vector3.new(48, 1, 40), Vector3.new(0, 0.6, -36), Color3.fromRGB(190, 190, 188), S)
+part("RedWall", Vector3.new(1, 14, 28), Vector3.new(-20, 8, -38), Color3.fromRGB(190, 40, 35), Enum.Material.Concrete)
+part("GreenWall", Vector3.new(1, 14, 28), Vector3.new(20, 8, -38), Color3.fromRGB(45, 160, 60), Enum.Material.Concrete)
+part("BackWall", Vector3.new(41, 14, 1), Vector3.new(0, 8, -52.5), Color3.fromRGB(225, 222, 215), Enum.Material.Concrete)
+part("Mirror", Vector3.new(7, 7, 7), Vector3.new(-9, 4.6, -40), Color3.fromRGB(240, 240, 240), Enum.Material.Metal, ball)
+	:SetAttribute("Roughness", 0.02)
+part("Glass", Vector3.new(6, 6, 6), Vector3.new(0, 4.3, -32), Color3.fromRGB(235, 248, 255), Enum.Material.Glass, ball)
+	.Transparency = 0.95
+part("Gold", Vector3.new(6, 6, 6), Vector3.new(9, 4.1, -40), Color3.fromRGB(255, 200, 90), Enum.Material.Metal, ball)
+part("Plastic", Vector3.new(4, 4, 4), Vector3.new(-4, 3.1, -44), Color3.fromRGB(40, 90, 220), S)
+part("Lamp", Vector3.new(8, 0.5, 2), Vector3.new(6, 9, -50), Color3.fromRGB(255, 214, 160), Enum.Material.Neon)
+
+model.Parent = workspace
+]]></string>
+        <int64 name="SourceAssetId">-1</int64>
+        <BinaryString name="Tags"></BinaryString>
+        <UniqueId name="UniqueId">34731a86ecf9e35acb1e93aa00000000</UniqueId>
+      </Properties>
+    </Item>
   </Item>
-  <Item class="ServerStorage" referent="71">
+  <Item class="ServerStorage" referent="80">
     <Properties>
       <string name="Name">ServerStorage</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2273,8 +4019,79 @@
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000039c</UniqueId>
     </Properties>
+    <Item class="Folder" referent="81">
+      <Properties>
+        <string name="Name">.build</string>
+        <BinaryString name="AttributesSerialize"></BinaryString>
+        <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+        <Content name="ExplorerIconContent">
+          <null>
+          </null>
+        </Content>
+        <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+        <Color3 name="IconTint">
+          <R>0</R>
+          <G>0</G>
+          <B>0</B>
+        </Color3>
+        <bool name="DefinesCapabilities">false</bool>
+        <BinaryString name="SerializedOverrides">
+        </BinaryString>
+        <int64 name="SourceAssetId">-1</int64>
+        <BinaryString name="Tags"></BinaryString>
+        <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ef0</UniqueId>
+      </Properties>
+      <Item class="Script" referent="82">
+        <Properties>
+          <string name="Name">notes</string>
+          <BinaryString name="AttributesSerialize"></BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <bool name="Disabled">false</bool>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <ContentId name="LinkedSource">
+            <null>
+            </null>
+          </ContentId>
+          <token name="RunContext">0</token>
+          <bool name="DefinesCapabilities">false</bool>
+          <string name="ScriptGuid">{3b018ddb-0c58-4159-b52c-cceabea81185}</string>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <string name="Source">A simple 3D baseplate place with no other requested content.
+
+## Backlog</string>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ef1</UniqueId>
+        </Properties>
+      </Item>
+      <Item class="Script" referent="83">
+        <Properties>
+          <string name="Name">task</string>
+          <BinaryString name="AttributesSerialize"></BinaryString>
+          <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+          <bool name="Disabled">false</bool>
+          <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+          <ContentId name="LinkedSource">
+            <null>
+            </null>
+          </ContentId>
+          <token name="RunContext">0</token>
+          <bool name="DefinesCapabilities">false</bool>
+          <string name="ScriptGuid">{5676bc35-4604-4bec-baa1-b65076e27cb6}</string>
+          <BinaryString name="SerializedOverrides">
+          </BinaryString>
+          <string name="Source">3D change: make the place just a baseplate and nothing else.
+
+**Scene:** Keep only the baseplate in the world; remove all other world objects. No gameplay systems or interface.</string>
+          <int64 name="SourceAssetId">-1</int64>
+          <BinaryString name="Tags"></BinaryString>
+          <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ef2</UniqueId>
+        </Properties>
+      </Item>
+    </Item>
   </Item>
-  <Item class="ServiceVisibilityService" referent="72">
+  <Item class="ServiceVisibilityService" referent="84">
     <Properties>
       <string name="Name">ServiceVisibilityService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2290,7 +4107,7 @@
       <BinaryString name="VisibleServices"><![CDATA[AQAAAAIQAAAAVm9pY2VDaGF0U2VydmljZQ==]]></BinaryString>
     </Properties>
   </Item>
-  <Item class="Teams" referent="73">
+  <Item class="Teams" referent="85">
     <Properties>
       <string name="Name">Teams</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2304,7 +4121,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003c0</UniqueId>
     </Properties>
   </Item>
-  <Item class="TestService" referent="74">
+  <Item class="TestService" referent="86">
     <Properties>
       <string name="Name">TestService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2327,7 +4144,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003c1</UniqueId>
     </Properties>
   </Item>
-  <Item class="UGCAvatarService" referent="75">
+  <Item class="UGCAvatarService" referent="87">
     <Properties>
       <string name="Name">UGCAvatarService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2341,7 +4158,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003c2</UniqueId>
     </Properties>
   </Item>
-  <Item class="VideoService" referent="76">
+  <Item class="VideoService" referent="88">
     <Properties>
       <string name="Name">VideoService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2355,7 +4172,7 @@
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003e7</UniqueId>
     </Properties>
   </Item>
-  <Item class="VoiceChatService" referent="77">
+  <Item class="VoiceChatService" referent="89">
     <Properties>
       <string name="Name">VoiceChatService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2373,7 +4190,23 @@
       <token name="UseAudioApi">2</token>
     </Properties>
   </Item>
-  <Item class="PermissionsService" referent="78">
+  <Item class="BranchService" referent="90">
+    <Properties>
+      <string name="Name">Instance</string>
+      <BinaryString name="AttributesSerialize"></BinaryString>
+      <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+      <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+      <BinaryString name="MergeSessionBlob">
+      </BinaryString>
+      <bool name="DefinesCapabilities">false</bool>
+      <BinaryString name="SerializedOverrides">
+      </BinaryString>
+      <int64 name="SourceAssetId">-1</int64>
+      <BinaryString name="Tags"></BinaryString>
+      <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000edc</UniqueId>
+    </Properties>
+  </Item>
+  <Item class="PermissionsService" referent="91">
     <Properties>
       <string name="Name">PermissionsService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -2384,21 +4217,7 @@
       </BinaryString>
       <int64 name="SourceAssetId">-1</int64>
       <BinaryString name="Tags"></BinaryString>
-      <UniqueId name="UniqueId">0c837593221eecc20b0510b800000eb0</UniqueId>
-    </Properties>
-  </Item>
-  <Item class="LuaWebService" referent="79">
-    <Properties>
-      <string name="Name">LuaWebService</string>
-      <BinaryString name="AttributesSerialize"></BinaryString>
-      <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
-      <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
-      <bool name="DefinesCapabilities">false</bool>
-      <BinaryString name="SerializedOverrides">
-      </BinaryString>
-      <int64 name="SourceAssetId">-1</int64>
-      <BinaryString name="Tags"></BinaryString>
-      <UniqueId name="UniqueId">0c837593221eecc20b0510b800000fab</UniqueId>
+      <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ee9</UniqueId>
     </Properties>
   </Item>
   <SharedStrings>
