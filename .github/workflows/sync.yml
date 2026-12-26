@@ -8,7 +8,7 @@ on:
         type: boolean
         default: true
       universe_id:
-        description: "Roblox Universe ID (default 10169054221)"
+        description: "Roblox Universe ID (default 10795255407)"
         required: false
         default: "10795255407"
         type: string
@@ -40,7 +40,7 @@ jobs:
         id: place
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
-          UNIVERSE_ID: ${{ inputs.universe_id || vars.ROBLOX_UNIVERSE_ID || '10169054221' }}
+          UNIVERSE_ID: ${{ inputs.universe_id || vars.ROBLOX_UNIVERSE_ID || '10795255407' }}
           PLACE_ID_OVERRIDE: ${{ inputs.place_id || vars.ROBLOX_PLACE_ID }}
         run: |
           set -uo pipefail

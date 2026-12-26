@@ -1,6 +1,10 @@
 name: Publish Edited Scripts
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "EditedScripts/**.lua"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -44,7 +48,7 @@ jobs:
         id: place
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
-          UNIVERSE_ID: ${{ inputs.universe_id || vars.ROBLOX_UNIVERSE_ID || '10169054221' }}
+          UNIVERSE_ID: ${{ inputs.universe_id || vars.ROBLOX_UNIVERSE_ID || '10795255407' }}
           PLACE_ID_OVERRIDE: ${{ inputs.place_id || vars.ROBLOX_PLACE_ID }}
         run: |
           set -uo pipefail
@@ -147,7 +151,7 @@ jobs:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           PLACE_ID: ${{ steps.place.outputs.place_id }}
           UNIVERSE_ID: ${{ steps.place.outputs.universe_id }}
-          VERSION_TYPE: ${{ inputs.version_type }}
+          VERSION_TYPE: ${{ inputs.version_type || 'Published' }}
         run: |
           set -euo pipefail
           MAX_ATTEMPTS=10

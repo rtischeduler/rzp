@@ -1,0 +1,10 @@
+local Core = require("../EditedScripts/ReplicatedStorage/Raytracer/Core")
+local function near(a, b) assert(math.abs(a - b) < 1e-3, `{a} ~= {b}`) end
+near(Core.linearToSrgb(Core.srgbToLinear(0.5)), 0.5)
+near(Core.schlick(0.04, 1), 0.04)
+near(Core.schlick(0.04, 0), 1)
+near(Core.f0FromIor(1.5), 0.04)
+near(Core.smithG1(1, 0.5), 1)
+near(Core.ggxCosTheta(0, 0.5), 1)
+assert(Core.aces(0) == 0 and Core.aces(100) == 1)
+print("core ok")
