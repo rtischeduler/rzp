@@ -2986,9 +2986,9 @@ end)
     <Properties>
       <string name="Name">Lighting</string>
       <Color3 name="Ambient">
-        <R>0.27450982</R>
-        <G>0.27450982</G>
-        <B>0.27450982</B>
+        <R>0.09803922</R>
+        <G>0.09803922</G>
+        <B>0.10980392</B>
       </Color3>
       <float name="AmbientOcclusionIntensity">1</float>
       <BinaryString name="AttributesSerialize">AQAAACYAAABSQlhfTGlnaHRpbmdUZWNobm9sb2d5VW5pZmllZE1pZ3JhdGlvbgMB</BinaryString>
@@ -3015,26 +3015,26 @@ end)
       </Color3>
       <float name="FogEnd">100000</float>
       <float name="FogStart">0</float>
-      <float name="GeographicLatitude">0</float>
+      <float name="GeographicLatitude">35</float>
       <bool name="GlobalShadows">true</bool>
       <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
       <token name="LightAttenuationMode">0</token>
-      <token name="LightingStyle">1</token>
+      <token name="LightingStyle">0</token>
       <Color3 name="OutdoorAmbient">
-        <R>0.27450982</R>
-        <G>0.27450982</G>
-        <B>0.27450982</B>
+        <R>0.39215687</R>
+        <G>0.42352942</G>
+        <B>0.47843137</B>
       </Color3>
       <bool name="Outlines">false</bool>
       <bool name="PrioritizeLightingQuality">true</bool>
       <bool name="DefinesCapabilities">false</bool>
       <BinaryString name="SerializedOverrides">
       </BinaryString>
-      <float name="ShadowSoftness">0.2</float>
+      <float name="ShadowSoftness">0.15</float>
       <int64 name="SourceAssetId">-1</int64>
       <BinaryString name="Tags"></BinaryString>
       <token name="Technology">3</token>
-      <string name="TimeOfDay">14:30:00</string>
+      <string name="TimeOfDay">15:45:00</string>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003bd</UniqueId>
     </Properties>
     <Item class="Sky" referent="67">
@@ -3108,8 +3108,8 @@ end)
         <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
         <Color3 name="Color">
           <R>0.78039217</R>
-          <G>0.78039217</G>
-          <B>0.78039217</B>
+          <G>0.7882353</G>
+          <B>0.8</B>
         </Color3>
         <Color3 name="Decay">
           <R>0.41568628</R>
@@ -3117,8 +3117,8 @@ end)
           <B>0.49019608</B>
         </Color3>
         <float name="Density">0.3</float>
-        <float name="Glare">0</float>
-        <float name="Haze">0</float>
+        <float name="Glare">0.2</float>
+        <float name="Haze">1.5</float>
         <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
         <float name="Offset">0.25</float>
         <bool name="DefinesCapabilities">false</bool>
