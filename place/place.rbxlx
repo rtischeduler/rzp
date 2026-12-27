@@ -2154,6 +2154,9 @@ player.CameraMode = Enum.CameraMode.LockFirstPerson
 local Weapons = require(game:GetService("ReplicatedStorage"):WaitForChild("Weapons"))
 local WeaponFx = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFx"))
 local WeaponFeel = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFeel"))
+local WallLean = require(game:GetService("ReplicatedStorage"):WaitForChild("WallLean"))
+local Movement = require(game:GetService("ReplicatedStorage"):WaitForChild("Movement"))
+local Aim = require(game:GetService("ReplicatedStorage"):WaitForChild("Aim"))
 
 local names = {}
 for _, name in Weapons.list() do
@@ -2196,11 +2199,15 @@ local function act(action: string)
 		refresh()
 	elseif weapon and weapon.body and action == "fire" then
 		weapon:Play("FIRE")
+		Movement.suspend(0.4)
 		WeaponFx.fire(weapon)
 		WeaponFeel.fire(weapon)
 	elseif weapon and weapon.body and action == "reload" then
 		if weapon:Play("RELOAD") then
-			WeaponFeel.reload((weapon.last - weapon.first) / weapon.fps)
+			local duration = (weapon.last - weapon.first) / weapon.fps
+			Movement.suspend(duration)
+			Aim.suspend(duration)
+			WeaponFeel.reload(duration)
 		end
 	end
 end
@@ -2254,7 +2261,7 @@ end
 
 local turn, shift = spring(), spring()
 local lastLook: CFrame? = nil
-local stride, walk, clock = 0, 0, 0
+local clock = 0
 
 local function sway(dt: number, cf: CFrame): CFrame
 	dt = math.clamp(dt, 1 / 240, 1 / 30)
@@ -2267,13 +2274,8 @@ local function sway(dt: number, cf: CFrame): CFrame
 	lastLook = cf.Rotation
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local velocity = if root then cf:VectorToObjectSpace(root.AssemblyLinearVelocity) else Vector3.zero
 	local rising = if root then root.AssemblyLinearVelocity.Y else 0
-	local grounded = humanoid ~= nil and humanoid.FloorMaterial ~= Enum.Material.Air
-	local speed = if grounded then Vector2.new(velocity.X, velocity.Z).Magnitude else 0
-	walk += (math.clamp(speed / 16, 0, 1.2) - walk) * (1 - math.exp(-8 * dt))
-	stride += speed * dt * 0.55
 
 	settle(turn, Vector3.new(
 		math.clamp(-pitch * 0.025, -0.09, 0.09),
@@ -2286,7 +2288,8 @@ local function sway(dt: number, cf: CFrame): CFrame
 		math.clamp(velocity.Z * 0.0006, -0.012, 0.012)
 	), 140, 17, dt)
 
-	local bob = Vector3.new(math.sin(stride) * 0.012, -math.abs(math.cos(stride)) * 0.011, 0) * walk
+	local stride, walk = Movement.phase, Movement.walk
+	local bob = Vector3.new(math.sin(stride) * 0.012, -math.cos(2 * stride) * 0.006, 0) * walk
 	local breath = Vector3.new(math.sin(clock * 0.9) * 0.0012, math.sin(clock * 1.8) * 0.0022, 0)
 	local pivot = CFrame.new(0, 0, -0.6) -- rotate about the gun, not the eye
 	return cf * CFrame.new(shift.value + bob + breath) * pivot
@@ -2295,8 +2298,14 @@ local function sway(dt: number, cf: CFrame): CFrame
 end
 
 RunService:BindToRenderStep("WeaponDemo", Enum.RenderPriority.Camera.Value + 2, function(dt)
+	WallLean.apply(dt)
+	Aim.update(dt, if weapon and weapon.body then weapon else nil)
+	Movement.apply(dt)
 	if weapon and weapon.body then
-		weapon:Step(dt, WeaponFeel.gun(sway(dt, workspace.CurrentCamera.CFrame)))
+		local eye = workspace.CurrentCamera.CFrame
+		local swayed = sway(dt, eye):Lerp(eye, 0.8 * Aim.amount) -- steadier while aiming
+		local cf = Aim.gun(Movement.gun(WeaponFeel.gun(swayed)))
+		weapon:Step(dt, WallLean.gun(cf))
 	end
 end)
 ]]></string>
@@ -5027,7 +5036,10 @@ local function buildMesh(self)
 	local mesh = AssetService:CreateEditableMesh()
 	local vertices = {}
 	local rigid = info.rigid
-	for t = 0, self.triangles - (if #self.pieces > 0 then rigid.triangles else 0) - 1 do
+	for t = 0, self.triangles - 1 do
+		if self.covered[t] then
+			continue -- drawn by a separate material part
+		end
 		local corner, uv = {}, {}
 		for c = 0, 2 do
 			local i = t * 3 + c
@@ -5055,6 +5067,22 @@ local function basis(a: Vector3, b: Vector3, c: Vector3): CFrame
 	local x = (b - a).Unit
 	local z = x:Cross(c - a).Unit
 	return CFrame.fromMatrix(a, x, z:Cross(x), z)
+end
+
+-- wood is meshed here from the model data, so it never depends on an uploaded asset or the skin texture
+local function localPart(self, start: number, group, low: Vector3, high: Vector3): (MeshPart, EditableMesh)
+	local mesh = AssetService:CreateEditableMesh()
+	local middle, ids = (low + high) / 2, {}
+	for t = start + group.first, start + group.first + group.count - 1 do
+		local corner = {}
+		for c = 0, 2 do
+			local v = buffer.readu16(self.indices, (t * 3 + c) * 2)
+			ids[v] = ids[v] or mesh:AddVertex(position(self, 0, v) - middle)
+			corner[c + 1] = ids[v]
+		end
+		mesh:AddTriangle(corner[1], corner[2], corner[3])
+	end
+	return AssetService:CreateMeshPartAsync(Content.fromObject(mesh)), mesh
 end
 
 local function buildParts(self)
@@ -5097,20 +5125,40 @@ local function buildParts(self)
 			return (p - pa):Cross(axis).Magnitude
 		end)
 
-		local part = AssetService:CreateMeshPartAsync(Content.fromUri(group.mesh))
+		local built, part, mesh = pcall(function()
+			if group.material == "Wood" then
+				return localPart(self, start, group, low, high)
+			end
+			return AssetService:CreateMeshPartAsync(Content.fromUri(group.mesh)), nil
+		end)
+		if not built then
+			-- only this piece falls back to the textured mesh
+			warn("[Weapons] " .. group.material .. " part unavailable: " .. tostring(part))
+			continue
+		end
 		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
 		part.CastShadow = false
 		part.Material = (Enum.Material :: any)[group.material]
 		part.Color = Color3.fromRGB(table.unpack(group.colors[1]))
-		part.Size = Vector3.new(table.unpack(group.size)) * self.scale
+		local rotation = CFrame.identity
+		if mesh then
+			part.Size = part.MeshSize * self.scale
+		else
+			part.Size = Vector3.new(table.unpack(group.size)) * self.scale
+			rotation = CFrame.new(0, 0, 0, table.unpack(group.rot))
+		end
+		for t = start + group.first, start + group.first + group.count - 1 do
+			self.covered[t] = true
+		end
 		table.insert(self.pieces, {
 			part = part,
+			mesh = mesh,
 			colors = group.colors,
 			a = a,
 			b = b,
 			c = c,
 			inverse = basis(pa, position(self, 0, b), position(self, 0, c)):Inverse(),
-			center = CFrame.new((low + high) / 2) * CFrame.new(0, 0, 0, table.unpack(group.rot)),
+			center = CFrame.new((low + high) / 2) * rotation,
 		})
 	end
 end
@@ -5147,7 +5195,7 @@ function Weapons.load(name: string, scale: number?)
 	local self = setmetatable({ info = require(module), name = name, scale = scale or Weapons.Scale }, Weapons)
 	self.frame, self.first, self.last, self.fps, self.loop = 0, 0, 0, 20, false
 	self.images, self.skins, self.skin, self.current = {}, {}, 1, {}
-	self.pieces = {}
+	self.pieces, self.covered = {}, {}
 	local ok, problem = pcall(function()
 		self.positions = unpack64(self.info.positions)
 		-- frames are stored as differences from the previous frame
@@ -5173,6 +5221,7 @@ function Weapons.load(name: string, scale: number?)
 				piece.part:Destroy()
 			end
 			table.clear(self.pieces)
+			table.clear(self.covered)
 		end
 		self.body = buildMesh(self)
 	end)
@@ -5413,6 +5462,9 @@ function Weapons:Destroy()
 	end
 	for _, piece in self.pieces do
 		piece.part:Destroy()
+		if piece.mesh then
+			piece.mesh:Destroy()
+		end
 	end
 	if self.arms then
 		self.arms:Destroy()
@@ -12552,11 +12604,12 @@ return Arms
         </BinaryString>
         <string name="Source"><![CDATA[local AssetService = game:GetService("AssetService")
 local RunService = game:GetService("RunService")
+local Aim = require(game:GetService("ReplicatedStorage"):WaitForChild("Aim"))
 
 local WeaponFx = {}
 
 local MAX_HOLES = 64
-local MAX_PUFFS = 90
+local MAX_PUFFS = 130
 local MAX_CHUNKS = 90
 local RANGE = 500
 local UP = Vector3.yAxis
@@ -12564,13 +12617,13 @@ local UP = Vector3.yAxis
 local NONE = { "knife", "bowie", "_bk", "blade", "betty", "grenade", "sticky", "morphine", "crossbow", "m2flame", "deathbarrel" }
 
 local CLASSES = {
-	{ { "db", "trench", "sawnoff" }, { flash = 0.62, puffs = 4, life = 1.5, speed = 3.4, alpha = 0.34, pellets = 8, spread = 0.055 } },
-	{ { "browning", "v_mg", "v_bar", "v_fg", "deathmachine" }, { flash = 0.5, puffs = 3, life = 1.35, speed = 2.9, alpha = 0.3, spread = 0.018 } },
-	{ { "ptrs", "karscope", "panzer" }, { flash = 0.58, puffs = 4, life = 1.45, speed = 2.5, alpha = 0.34, spread = 0.002 } },
-	{ { "colt", "357", "biatch", "snuff" }, { flash = 0.32, puffs = 2, life = 1.1, speed = 2.1, alpha = 0.26, spread = 0.01 } },
-	{ { "mp40", "mp5k", "thomp", "ppsh", "type" }, { flash = 0.38, puffs = 2, life = 1.15, speed = 2.5, alpha = 0.27, spread = 0.016 } },
+	{ { "db", "trench", "sawnoff" }, { flash = 1.35, puffs = 6, life = 1.5, speed = 3.4, alpha = 0.34, pellets = 8, spread = 0.055 } },
+	{ { "browning", "v_mg", "v_bar", "v_fg", "deathmachine" }, { flash = 1.05, puffs = 4, life = 1.35, speed = 2.9, alpha = 0.3, spread = 0.018 } },
+	{ { "ptrs", "karscope", "panzer" }, { flash = 1.25, puffs = 6, life = 1.45, speed = 2.5, alpha = 0.34, spread = 0.002 } },
+	{ { "colt", "357", "biatch", "snuff" }, { flash = 0.45, puffs = 2, life = 1.1, speed = 2.1, alpha = 0.26, spread = 0.01 } },
+	{ { "mp40", "mp5k", "thomp", "ppsh", "type" }, { flash = 0.62, puffs = 3, life = 1.15, speed = 2.5, alpha = 0.27, spread = 0.016 } },
 }
-local RIFLE = { flash = 0.46, puffs = 2, life = 1.25, speed = 2.7, alpha = 0.3, spread = 0.006 }
+local RIFLE = { flash = 0.9, puffs = 4, life = 1.25, speed = 2.7, alpha = 0.3, spread = 0.006 }
 
 local random = Random.new()
 local function range(a: number, b: number): number
@@ -12616,39 +12669,37 @@ end
 
 local function puffImage(seed: number): EditableImage
 	return paint(96, function(x, y)
-		local r = math.sqrt(x * x + y * y) + fbm(x * 2.2, y * 2.2, seed) * 0.32
-		local body = math.clamp((0.95 - r) / 0.6, 0, 1)
-		local density = math.clamp(0.75 + fbm(x * 3.5, y * 3.5, seed + 31) * 0.7, 0, 1)
-		local light = 0.86 + fbm(x * 2.8, y * 2.8 - 0.4, seed + 57) * 0.3 - y * 0.08
-		return light, light, light, body * body * (3 - 2 * body) * density
+		-- warp the lookup so the outline billows and curls instead of being round
+		local wx = x + fbm(x * 1.7, y * 1.7, seed + 3) * 0.38
+		local wy = y + fbm(x * 1.7, y * 1.7, seed + 41) * 0.38
+		local r = math.sqrt(wx * wx + wy * wy) + fbm(wx * 2.6, wy * 2.6, seed) * 0.3
+		local body = math.clamp((0.92 - r) / 0.62, 0, 1)
+		local density = math.clamp(0.66 + fbm(wx * 3.8, wy * 3.8, seed + 31) * 0.95, 0, 1)
+		local edge = math.clamp((1 - math.sqrt(x * x + y * y)) / 0.2, 0, 1)
+		local light = 0.86 + fbm(wx * 2.8, wy * 2.8 - 0.4, seed + 57) * 0.3 - y * 0.08
+		return light, light, light, body * body * (3 - 2 * body) * density * edge
 	end)
 end
 
+-- a soft, turbulent ball of burning gas: white-hot centre, orange body, dim red fringe
 local function flashImage(seed: number): EditableImage
-	local noise = Random.new(seed)
-	local spikes = {}
-	local count = noise:NextInteger(4, 7)
-	for i = 1, count do
-		spikes[i] = {
-			angle = (i + noise:NextNumber(-0.3, 0.3)) / count * math.pi * 2,
-			length = noise:NextNumber(0.55, 0.98),
-			width = noise:NextNumber(0.16, 0.34),
-		}
-	end
 	return paint(128, function(x, y)
-		local r = math.sqrt(x * x + y * y)
-		local angle = math.atan2(y, x)
-		local turbulence = fbm(x * 4, y * 4, seed * 3.7)
-		local heat = math.clamp(1 - r / (0.34 + turbulence * 0.12), 0, 1) * 1.8
-		for _, spike in spikes do
-			local off = math.abs((angle - spike.angle + math.pi) % (math.pi * 2) - math.pi)
-			local reach = spike.length * math.max(0, 1 - (off / spike.width) ^ 2)
-			if reach > 0 then
-				heat = math.max(heat, math.clamp(1 - (r + turbulence * 0.14) / reach, 0, 1) * 1.5)
-			end
-		end
-		heat += math.max(0, 1 - r) ^ 3 * 0.3
-		return 1, 0.45 + heat * 0.55, 0.08 + math.max(0, heat - 0.45) * 1.1, heat * 1.25
+		local wx = x + fbm(x * 2.1, y * 2.1, seed * 1.7) * 0.34
+		local wy = y + fbm(x * 2.1, y * 2.1, seed * 2.3) * 0.34
+		local r = math.sqrt(wx * wx + wy * wy)
+		local lobes = fbm(wx * 2.4, wy * 2.4, seed * 3.1)
+		local body = math.clamp(1 - r / (0.7 + lobes * 0.36), 0, 1)
+		local grain = 0.82 + fbm(wx * 6, wy * 6, seed * 5.3) * 0.45
+		local edge = math.clamp((1 - math.sqrt(x * x + y * y)) / 0.25, 0, 1)
+		local heat = math.clamp(body * grain * 1.7, 0, 1) * edge
+		return 1, 0.3 + heat * 0.75, heat * heat * 0.85, heat * 1.3
+	end)
+end
+
+local function glowImage(): EditableImage
+	return paint(64, function(x, y)
+		local k = math.clamp(1 - math.sqrt(x * x + y * y), 0, 1)
+		return 1, 0.58, 0.22, k * k * 0.7
 	end)
 end
 
@@ -12715,12 +12766,11 @@ local function images()
 	end
 	local made = { puffs = {}, flashes = {}, holes = {} }
 	local ok, problem = pcall(function()
-		for i = 1, 3 do
+		for i = 1, 6 do
 			made.puffs[i] = Content.fromObject(puffImage(i * 11.3))
+			made.flashes[i] = Content.fromObject(flashImage(i * 2.9 + 0.37))
 		end
-		for i = 1, 4 do
-			made.flashes[i] = Content.fromObject(flashImage(i * 29))
-		end
+		made.glow = Content.fromObject(glowImage())
 		for _, style in { "masonry", "metal", "wood", "glass" } do
 			made.holes[style] = {}
 			for i = 1, 2 do
@@ -12759,7 +12809,7 @@ local function sprite(content, size: number, position: Vector3)
 	at.WorldPosition = position
 	local board = Instance.new("BillboardGui")
 	board.Size = UDim2.fromScale(size * 1.42, size * 1.42)
-	board.LightInfluence = 1
+	board.LightInfluence = 0.65
 	board.ResetOnSpawn = false
 	local label = Instance.new("ImageLabel")
 	label.BackgroundTransparency = 1
@@ -13007,41 +13057,80 @@ local function muzzlePosition(weapon): Vector3
 		+ workspace.CurrentCamera.CFrame.LookVector * 0.07
 end
 
+-- each layer: distance along the barrel and size (both in flash sizes), peak opacity, brightness
+local LAYERS = {
+	{ 0, 1.9, 0.55, 2, glow = true },
+	{ 0.08, 1, 0.95, 3.5 },
+	{ 0.42, 0.72, 0.85, 3 },
+	{ 0.02, 0.5, 1, 6 },
+}
+
 local function flash(weapon, profile)
 	local shared = images()
 	if not shared then
 		return
 	end
 	local position = muzzlePosition(weapon)
-	local size = profile.flash * range(0.85, 1.2)
-	local at, board, label = sprite(shared.flashes[random:NextInteger(1, #shared.flashes)], size, position)
-	board.LightInfluence = 0
-	board.Brightness = 3
-	local core, coreBoard, coreLabel = sprite(shared.flashes[random:NextInteger(1, #shared.flashes)], size * 0.55, position)
-	coreBoard.LightInfluence = 0
-	coreBoard.Brightness = 6
+	local look = workspace.CurrentCamera.CFrame.LookVector
+	local size = profile.flash * range(0.85, 1.2) * (1 - 0.3 * Aim.amount) -- smaller down the sights
+	local layers = {}
+	for _, layer in LAYERS do
+		local content = if layer.glow then shared.glow else shared.flashes[random:NextInteger(1, #shared.flashes)]
+		local along = size * layer[1] * range(0.8, 1.2)
+		local at, board, label = sprite(content, size * layer[2] * range(0.85, 1.15), position + look * along)
+		board.LightInfluence = 0
+		board.Brightness = layer[4]
+		label.ImageTransparency = 1 - layer[3]
+		table.insert(layers, { at = at, label = label, along = along, alpha = layer[3] })
+	end
 	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(255, 190, 115)
-	light.Brightness = 4
-	light.Range = 16
+	light.Color = Color3.fromRGB(255, 180, 100)
+	light.Brightness = 3 + size * 2
+	light.Range = 12 + size * 10
 	light.Shadows = true
-	light.Parent = at
-	local life = range(0.045, 0.075)
+	light.Parent = layers[2].at
 	table.insert(flashes, {
-		at = at, core = core, label = label, coreLabel = coreLabel, light = light, weapon = weapon,
-		age = 0, life = life,
+		layers = layers, light = light, peak = light.Brightness, weapon = weapon,
+		age = 0, life = range(0.055, 0.085),
 	})
 end
 
+local smoking = {} -- barrels still giving off wisps
+
 local function muzzleSmoke(weapon, profile)
 	local camera = workspace.CurrentCamera
-	local look = camera.CFrame.LookVector
+	local look, right = camera.CFrame.LookVector, camera.CFrame.RightVector
 	local position = muzzlePosition(weapon) + look * 0.12
-	for _ = 1, profile.puffs do
-		local drift = camera.CFrame.RightVector * range(-0.5, 0.5) + UP * range(0.15, 0.7)
-		puff(position + look * range(0, 0.2), look * range(0.6, 1) * profile.speed + drift,
-			Color3.fromRGB(185, 185, 185), profile.flash * range(0.4, 0.65), profile.flash * range(2.2, 3.4),
-			profile.life * range(0.75, 1.35), profile.alpha * range(0.8, 1.2), 0.8)
+	local clear = 1 - 0.5 * Aim.amount
+	local size = profile.flash
+	for _ = 1, random:NextInteger(profile.puffs, profile.puffs + 2) do
+		local shade = random:NextInteger(165, 215)
+		local jet = random:NextNumber() -- fast thin jets mixed with slow thick billows
+		local drift = right * range(-0.7, 0.7) + UP * range(-0.1, 0.8)
+		puff(position + look * range(0, 0.35), look * (0.3 + jet * jet * 1.3) * profile.speed + drift,
+			Color3.fromRGB(shade, shade, shade), size * range(0.22, 0.5), size * range(1.3, 2.9),
+			profile.life * range(0.6, 1.7), profile.alpha * range(0.8, 1.6) * clear, range(0.4, 1.3))
+	end
+	local barrel = smoking[weapon] or { heat = 0, wait = 0 }
+	barrel.heat = math.min(barrel.heat + 0.25 + size * 0.35, 1.6)
+	smoking[weapon] = barrel
+end
+
+local function wisps(dt: number)
+	for weapon, barrel in smoking do
+		barrel.heat -= dt
+		if barrel.heat <= 0 or not (weapon.body and weapon.body.part.Parent) then
+			smoking[weapon] = nil
+			continue
+		end
+		barrel.wait -= dt
+		if barrel.wait <= 0 then
+			barrel.wait = range(0.06, 0.11)
+			local side = workspace.CurrentCamera.CFrame.RightVector * range(-0.12, 0.12)
+			puff(muzzlePosition(weapon), side + UP * range(0.25, 0.55), Color3.fromRGB(200, 200, 200),
+				range(0.05, 0.1), range(0.3, 0.6), range(0.7, 1.3),
+				0.22 * math.min(barrel.heat, 1) * (1 - 0.6 * Aim.amount), 0.5)
+		end
 	end
 end
 
@@ -13073,20 +13162,25 @@ function WeaponFx.fire(weapon)
 end
 
 local function step(dt: number)
+	wisps(dt)
 	for i = #flashes, 1, -1 do
 		local f = flashes[i]
 		f.age += dt
 		if (f.age >= f.life and f.shown) or not f.weapon.body then
-			f.at:Destroy()
-			f.core:Destroy()
+			for _, layer in f.layers do
+				layer.at:Destroy()
+			end
 			table.remove(flashes, i)
 		else
 			f.shown = true
 			local k = math.clamp(1 - f.age / f.life, 0.25, 1)
 			local position = muzzlePosition(f.weapon)
-			f.at.WorldPosition, f.core.WorldPosition = position, position
-			f.label.ImageTransparency, f.coreLabel.ImageTransparency = 1 - k, 1 - k
-			f.light.Brightness = 4 * k
+			local look = workspace.CurrentCamera.CFrame.LookVector
+			for _, layer in f.layers do
+				layer.at.WorldPosition = position + look * layer.along
+				layer.label.ImageTransparency = 1 - layer.alpha * k
+			end
+			f.light.Brightness = f.peak * k
 		end
 	end
 	for i = #puffs, 1, -1 do
@@ -13404,8 +13498,768 @@ return WeaponFeel
         <UniqueId name="UniqueId">3d87779cee196cbbcb1f192100000000</UniqueId>
       </Properties>
     </Item>
+    <Item class="ModuleScript" referent="203">
+      <Properties>
+        <string name="Name">WallLean</string>
+        <BinaryString name="AttributesSerialize"></BinaryString>
+        <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+        <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+        <ContentId name="LinkedSource">
+          <null>
+          </null>
+        </ContentId>
+        <bool name="DefinesCapabilities">false</bool>
+        <string name="ScriptGuid"></string>
+        <BinaryString name="SerializedOverrides">
+        </BinaryString>
+        <string name="Source"><![CDATA[-- Peeks around wall edges (client only)
+--   WallLean.apply(dt)           -- each frame, after the camera and WeaponFeel
+--   cf = WallLean.gun(cf)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local WallMath = require(ReplicatedStorage:WaitForChild("WallMath"))
+
+local ENGAGE = 3 -- studs: how close a wall must be to start leaning
+local BEYOND = 4 -- studs of clear view past that wall that count as "open"
+local ROLL = math.rad(9)
+local BODY_ROLL = math.rad(20)
+local HEAD = 0.35 -- room kept between the camera and a side wall
+
+local player = Players.LocalPlayer
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+params.RespectCanCollide = true
+
+local WallLean = {}
+
+local shift, roll, speed, lean = 0, 0, 0, 0
+-- the lean being held: fixed to the wall it started on, not to where the player is looking
+local held: { side: number, offset: number, inward: Vector3, axis: Vector3, lost: number }? = nil
+local axis = Vector3.xAxis
+local delta = CFrame.identity
+
+local function cast(origin: Vector3, direction: Vector3): RaycastResult?
+	params.FilterDescendantsInstances = { workspace.CurrentCamera, player.Character }
+	return workspace:Raycast(origin, direction, params)
+end
+
+local function open(eye: Vector3, inward: Vector3, sideways: Vector3, distance: number): boolean
+	return cast(eye + sideways, inward * (distance + BEYOND)) == nil
+end
+
+-- starts a lean when the player faces a wall that has an edge within reach
+local function engage(eye: CFrame, flat: Vector3)
+	local hit = cast(eye.Position, flat * ENGAGE)
+	if not hit or -flat:Dot(hit.Normal) < 0.45 then
+		return
+	end
+	local inward = Vector3.new(-hit.Normal.X, 0, -hit.Normal.Z)
+	if inward.Magnitude < 0.5 then
+		return
+	end
+	inward = inward.Unit
+	local right = inward:Cross(Vector3.yAxis)
+	local wall = cast(eye.Position, inward * ENGAGE)
+	if not wall then
+		return
+	end
+	local side, offset = WallMath.choose(0, function(way, distance)
+		return cast(eye.Position, right * way * (distance + HEAD)) == nil
+	end, function(way, distance)
+		return open(eye.Position, inward, right * way * distance, wall.Distance)
+	end)
+	if side ~= 0 then
+		held = { side = side, offset = offset + 0.3, inward = inward, axis = right, lost = 0 }
+		axis = right
+	end
+end
+
+-- holds while still behind that wall and past its edge, wherever the player looks around it
+local function update(eye: CFrame, dt: number)
+	local look = eye.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	flat = if flat.Magnitude > 0.05 then flat.Unit else Vector3.zero
+	local current = held
+	if not current then
+		if flat ~= Vector3.zero then
+			engage(eye, flat)
+		end
+		return
+	end
+	local wall = cast(eye.Position, current.inward * (ENGAGE + 0.75))
+	local keep = wall ~= nil
+		and WallMath.keep(
+			flat:Dot(current.inward),
+			open(eye.Position, current.inward, current.axis * current.side * current.offset, wall.Distance)
+		)
+	current.lost = if keep then 0 else current.lost + dt
+	if current.lost > 0.15 then
+		held = nil
+	end
+end
+
+function WallLean.apply(dt: number)
+	dt = math.clamp(dt, 0, 1 / 20)
+	local camera = workspace.CurrentCamera
+	local eye = camera.CFrame
+	update(eye, dt)
+	local goal = if held then held.side * held.offset else 0
+	-- critically damped spring: eases out and back without bouncing
+	speed += ((goal - shift) * 81 - speed * 18) * dt
+	shift += speed * dt
+
+	if shift ~= 0 then -- never push the head through a side wall
+		local direction = axis * math.sign(shift)
+		local hit = cast(eye.Position, direction * (math.abs(shift) + HEAD))
+		if hit then
+			local most = math.max(0, hit.Distance - HEAD)
+			if math.abs(shift) > most then
+				shift, speed = math.sign(shift) * most, 0
+			end
+		end
+	end
+	-- tilt and body lean follow how sideways the lean is from where the player now looks
+	lean = math.clamp(shift / 2 * axis:Dot(eye.RightVector), -1, 1)
+	roll = -lean * ROLL
+	local leaned = (eye + axis * shift - Vector3.yAxis * (math.min(math.abs(shift) / 2, 1) * 0.18))
+		* CFrame.Angles(0, 0, roll)
+	delta = eye:ToObjectSpace(leaned)
+	camera.CFrame = leaned
+end
+
+-- the gun cants a little further than the view while leaned
+function WallLean.gun(cf: CFrame): CFrame
+	return cf * CFrame.Angles(0, 0, roll * 0.5)
+end
+
+RunService:BindToRenderStep("WallLeanRestore", Enum.RenderPriority.Camera.Value - 2, function()
+	local camera = workspace.CurrentCamera
+	camera.CFrame *= delta:Inverse()
+	delta = CFrame.identity
+end)
+
+-- body lean, shown on every player's character
+local remote = ReplicatedStorage:WaitForChild("LeanEvent", 10)
+local sent, sentAt = 0, 0
+local joints = setmetatable({}, { __mode = "k" })
+
+local function bodyJoint(character: Model): (Motor6D?, boolean)
+	local upper = character:FindFirstChild("UpperTorso")
+	if upper then
+		return upper:FindFirstChild("Waist") :: Motor6D?, false
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	return root and root:FindFirstChild("RootJoint") :: Motor6D?, true
+end
+
+RunService.PreSimulation:Connect(function(dt)
+	local amount = lean
+	if remote and os.clock() - sentAt > 0.1 and (math.abs(amount - sent) > 0.05 or (amount == 0 and sent ~= 0)) then
+		sent, sentAt = amount, os.clock()
+		remote:FireServer(amount)
+	end
+	for _, other in Players:GetPlayers() do
+		local character = other.Character
+		if not character then
+			continue
+		end
+		local joint, r6 = bodyJoint(character)
+		if not joint then
+			continue
+		end
+		local state = joints[joint] or { lean = 0, offset = CFrame.identity, written = CFrame.identity }
+		joints[joint] = state
+		local wanted = if other == player then amount else character:GetAttribute("Lean") or 0
+		state.lean += (wanted - state.lean) * (1 - math.exp(-12 * dt))
+		local base = joint.Transform
+		if base == state.written then -- no animation rewrote it, so take our last lean off
+			base *= state.offset:Inverse()
+		end
+		local angle = -state.lean * BODY_ROLL
+		state.offset = if r6 then CFrame.Angles(0, angle, 0) else CFrame.Angles(0, 0, angle)
+		joint.Transform = base * state.offset
+		state.written = joint.Transform
+	end
+end)
+
+return WallLean
+]]></string>
+        <int64 name="SourceAssetId">-1</int64>
+        <BinaryString name="Tags"></BinaryString>
+        <UniqueId name="UniqueId">42d02e753b84f5b4cb1f256d00000000</UniqueId>
+      </Properties>
+    </Item>
+    <Item class="ModuleScript" referent="204">
+      <Properties>
+        <string name="Name">WallMath</string>
+        <BinaryString name="AttributesSerialize"></BinaryString>
+        <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+        <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+        <ContentId name="LinkedSource">
+          <null>
+          </null>
+        </ContentId>
+        <bool name="DefinesCapabilities">false</bool>
+        <string name="ScriptGuid"></string>
+        <BinaryString name="SerializedOverrides">
+        </BinaryString>
+        <string name="Source"><![CDATA[-- Pure logic for wall leaning (unit tested)
+local WallMath = {}
+
+WallMath.Offsets = { 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25 }
+
+-- reach(side, offset): can the head get there; open(side, offset): is the view clear from there
+function WallMath.choose(current: number, reach, open): (number, number)
+	local function find(side: number): number?
+		for _, offset in WallMath.Offsets do
+			if not reach(side, offset) then
+				return nil
+			end
+			if open(side, offset) then
+				return offset
+			end
+		end
+		return nil
+	end
+	if current ~= 0 then
+		local kept = find(current) -- stay on the same side while it still works
+		if kept then
+			return current, kept
+		end
+	end
+	local right, left = find(1), find(-1)
+	if right and (not left or right <= left) then
+		return 1, right
+	elseif left then
+		return -1, left
+	end
+	return 0, 0
+end
+
+-- facing: flat look dotted with the direction into the wall; stillOpen: the leaned spot sees past it
+function WallMath.keep(facing: number, stillOpen: boolean): boolean
+	return stillOpen and facing > -0.2 -- turning your back on the wall lets go
+end
+
+return WallMath
+]]></string>
+        <int64 name="SourceAssetId">-1</int64>
+        <BinaryString name="Tags"></BinaryString>
+        <UniqueId name="UniqueId">3c0bc53e99cc84f5cb1f256d00000001</UniqueId>
+      </Properties>
+    </Item>
+    <Item class="ModuleScript" referent="205">
+      <Properties>
+        <string name="Name">MoveMath</string>
+        <BinaryString name="AttributesSerialize"></BinaryString>
+        <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+        <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+        <ContentId name="LinkedSource">
+          <null>
+          </null>
+        </ContentId>
+        <bool name="DefinesCapabilities">false</bool>
+        <string name="ScriptGuid"></string>
+        <BinaryString name="SerializedOverrides">
+        </BinaryString>
+        <string name="Source"><![CDATA[-- Pure logic for the joystick and camera bob (unit tested)
+local MoveMath = {}
+
+MoveMath.DeadZone = 0.12
+MoveMath.SprintDrag = 1.6 -- joystick radii the finger must be dragged up to sprint
+
+-- dx, dy: finger offset from the stick centre in pixels (y grows downward)
+function MoveMath.stick(dx: number, dy: number, radius: number): (number, number, boolean)
+	local length = math.sqrt(dx * dx + dy * dy)
+	if length < radius * MoveMath.DeadZone then
+		return 0, 0, false
+	end
+	local scale = math.min(length / radius, 1) / length
+	local sprint = -dy >= radius * MoveMath.SprintDrag and math.abs(dx) < -dy * 0.7
+	return dx * scale, dy * scale, sprint
+end
+
+-- phase advances pi per footstep; run is 0 (walking) to 1 (sprinting)
+-- returns side and up offsets in studs, then pitch and roll in radians
+function MoveMath.bob(phase: number, run: number): (number, number, number, number)
+	-- smooth curves only: the small second harmonic gives each footfall some weight without a sharp corner
+	local step = -math.cos(2 * phase) - 0.2 * math.cos(4 * phase)
+	local sway = math.sin(phase)
+	return sway * (0.065 + 0.075 * run),
+		step * (0.065 + 0.065 * run),
+		step * math.rad(0.45 + 0.65 * run),
+		-sway * math.rad(0.55 + 0.75 * run)
+end
+
+MoveMath.StrafeRoll = math.rad(2.5)
+
+-- camera roll for sideways speed (positive is rightward); negative roll tips the view to the right
+function MoveMath.strafe(sideSpeed: number, fullSpeed: number): number
+	return -math.max(-1, math.min(1, sideSpeed / fullSpeed)) * MoveMath.StrafeRoll
+end
+
+return MoveMath
+]]></string>
+        <int64 name="SourceAssetId">-1</int64>
+        <BinaryString name="Tags"></BinaryString>
+        <UniqueId name="UniqueId">6c5960928caecd88cb1f25cb00000000</UniqueId>
+      </Properties>
+    </Item>
+    <Item class="ModuleScript" referent="206">
+      <Properties>
+        <string name="Name">Movement</string>
+        <BinaryString name="AttributesSerialize"></BinaryString>
+        <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+        <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+        <ContentId name="LinkedSource">
+          <null>
+          </null>
+        </ContentId>
+        <bool name="DefinesCapabilities">false</bool>
+        <string name="ScriptGuid"></string>
+        <BinaryString name="SerializedOverrides">
+        </BinaryString>
+        <string name="Source"><![CDATA[-- Sprinting, the mobile joystick, the sprint gun pose and camera bob (client only)
+-- Sprint: hold Left Shift, click the left stick on a gamepad, or drag the joystick far up
+--   Movement.apply(dt)         -- each frame, after WallLean.apply
+--   cf = Movement.gun(cf)
+--   Movement.suspend(seconds)  -- lower sprint while firing or reloading
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local MoveMath = require(game:GetService("ReplicatedStorage"):WaitForChild("MoveMath"))
+local Aim = require(game:GetService("ReplicatedStorage"):WaitForChild("Aim"))
+
+local WALK, SPRINT, AIMED = 12, 22, 8
+local RADIUS = 60
+local PIVOT = CFrame.new(0.12, -0.18, -0.35)
+local LIFT = 0.055 -- studs the view model is raised at all times
+
+local player = Players.LocalPlayer
+
+local Movement = { phase = 0, walk = 0, run = 0 }
+
+local stickX, stickY, stickSprint = 0, 0, false
+local padSprint, jumping = false, false
+local blocked = 0
+local pose, poseSpeed = 0, 0
+local turn, turnSpeed = 0, 0
+local clock = 0
+local tilt = 0
+local delta = CFrame.identity
+
+local function humanoidAndRoot()
+	local character = player.Character
+	if character then
+		return character:FindFirstChildOfClass("Humanoid"), character:FindFirstChild("HumanoidRootPart")
+	end
+	return nil, nil
+end
+
+function Movement.suspend(seconds: number)
+	blocked = math.max(blocked, os.clock() + seconds)
+end
+
+local function step(dt: number)
+	local humanoid, root = humanoidAndRoot()
+	if not (humanoid and root) then
+		return
+	end
+	local camera = workspace.CurrentCamera
+	local look = Vector3.new(camera.CFrame.LookVector.X, 0, camera.CFrame.LookVector.Z)
+	local forward = look.Magnitude > 0.01 and humanoid.MoveDirection:Dot(look.Unit) > 0.5
+	local wants = stickSprint or padSprint or UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
+	local velocity = root.AssemblyLinearVelocity
+	local speed = Vector2.new(velocity.X, velocity.Z).Magnitude
+	local sprinting = wants and forward and os.clock() >= blocked and not Aim.wanted()
+	humanoid.WalkSpeed = if sprinting then SPRINT elseif Aim.wanted() then AIMED else WALK
+	if jumping then
+		humanoid.Jump = true
+	end
+
+	local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
+	local moving = if grounded and speed > 1 then math.min(speed / WALK, 1) else 0
+	local running = sprinting and speed > WALK
+	local ease = 1 - math.exp(-8 * dt)
+	Movement.walk += (moving - Movement.walk) * ease
+	Movement.run += ((if running then 1 else 0) - Movement.run) * ease
+	if moving > 0 then
+		local stride = 5.2 + 2 * Movement.run -- studs per footstep
+		Movement.phase = (Movement.phase + speed * dt / stride * math.pi) % (2 * math.pi)
+	end
+	local right = Vector3.new(camera.CFrame.RightVector.X, 0, camera.CFrame.RightVector.Z)
+	local sideways = if grounded and right.Magnitude > 0.01 then velocity:Dot(right.Unit) else 0
+	tilt += (MoveMath.strafe(sideways, WALK) - tilt) * (1 - math.exp(-7 * dt))
+	-- slightly loose springs: the gun overshoots a touch, and its rotation trails its position
+	local goal = if running then 1 else 0
+	poseSpeed += ((goal - pose) * 95 - poseSpeed * 15) * dt
+	pose += poseSpeed * dt
+	turnSpeed += ((goal - turn) * 60 - turnSpeed * 11) * dt
+	turn += turnSpeed * dt
+	clock += dt
+end
+
+function Movement.apply(dt: number)
+	step(math.clamp(dt, 0, 1 / 20))
+	local camera = workspace.CurrentCamera
+	local x, y, pitch, roll = MoveMath.bob(Movement.phase, Movement.run)
+	local k = Movement.walk * (1 - 0.7 * Aim.amount)
+	local before = camera.CFrame
+	local after = before * CFrame.new(x * k, y * k, 0) * CFrame.Angles(pitch * k, 0, roll * k + tilt * (1 - 0.6 * Aim.amount))
+	delta = before:ToObjectSpace(after)
+	camera.CFrame = after
+end
+
+-- muzzle dips and swings in to the left; while running the arms trail each footstep
+function Movement.gun(cf: CFrame): CFrame
+	local phase, k = Movement.phase, Movement.walk
+	-- each part lags by a different amount, so they never all turn around at once
+	local side = math.sin(phase - 0.5) * k
+	local up = -math.cos(2 * phase - 1) * k
+	local nod = -math.cos(2 * phase - 1.7) * k
+	local twist = math.sin(phase - 1.2) * k
+	local drift = math.noise(clock * 1.7, 0.5) * k -- no two strides quite alike
+	local amount = 1 + drift * 0.5
+	return cf
+		* CFrame.new(
+			(-0.08 * pose) + side * 0.055 * pose * amount,
+			LIFT * (1 - Aim.amount) - 0.025 * pose + up * 0.03 * pose * amount,
+			0.05 * pose + twist * 0.02 * pose
+		)
+		* PIVOT
+		* CFrame.fromOrientation(
+			math.rad(-13) * turn + (nod * math.rad(3.5) + drift * math.rad(2)) * pose,
+			math.rad(29) * turn + side * math.rad(6) * pose * amount,
+			math.rad(13) * turn + twist * math.rad(6) * pose
+		)
+		* PIVOT:Inverse()
+end
+
+RunService:BindToRenderStep("MovementRestore", Enum.RenderPriority.Camera.Value - 3, function()
+	local camera = workspace.CurrentCamera
+	camera.CFrame *= delta:Inverse()
+	delta = CFrame.identity
+end)
+
+UserInputService.InputBegan:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.ButtonL3 then
+		padSprint = not padSprint
+	end
+end)
+
+local function circle(size: number, transparency: number, parent: Instance): Frame
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.fromOffset(size, size)
+	frame.AnchorPoint = Vector2.new(0.5, 0.5)
+	frame.BackgroundColor3 = Color3.new(1, 1, 1)
+	frame.BackgroundTransparency = transparency
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = frame
+	frame.Parent = parent
+	return frame
+end
+
+local function buildTouch()
+	-- hides the default thumbstick and jump button; LocalScripts may not set DevTouchMovementMode.
+	-- The new controls are built even if this fails.
+	local ok, problem = pcall(function()
+		game:GetService("GuiService").TouchControlsEnabled = false
+	end)
+	if not ok then
+		warn("[Movement] default touch controls stay visible: " .. tostring(problem))
+	end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "TouchMovement"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 20 -- above the default controls, so touches land here first
+
+	local area = Instance.new("TextButton")
+	area.Text = ""
+	area.BackgroundTransparency = 1
+	area.Size = UDim2.fromScale(0.4, 0.65)
+	area.Position = UDim2.fromScale(0, 0.35)
+	area.Parent = gui
+
+	local base = circle(RADIUS * 2, 0.8, gui)
+	local knob = circle(RADIUS, 0.45, gui)
+	local marker = Instance.new("TextLabel")
+	marker.Text = "SPRINT"
+	marker.Font = Enum.Font.GothamBold
+	marker.TextSize = 14
+	marker.TextColor3 = Color3.new(1, 1, 1)
+	marker.BackgroundTransparency = 1
+	marker.Size = UDim2.fromOffset(100, 20)
+	marker.AnchorPoint = Vector2.new(0.5, 0.5)
+	marker.Parent = gui
+
+	local active: InputObject? = nil
+	local centre = Vector2.zero
+	local function place(frame: GuiObject, at: Vector2)
+		local point = at - gui.AbsolutePosition
+		frame.Position = UDim2.fromOffset(point.X, point.Y)
+	end
+	local function rest()
+		active = nil
+		stickX, stickY, stickSprint = 0, 0, false
+		base.Position = UDim2.new(0, 120, 1, -110)
+		knob.Position = base.Position
+		marker.Visible = false
+	end
+	rest()
+
+	area.InputBegan:Connect(function(input)
+		if active or input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		active = input
+		centre = Vector2.new(input.Position.X, input.Position.Y)
+		place(base, centre)
+		place(knob, centre)
+		place(marker, centre - Vector2.new(0, RADIUS * MoveMath.SprintDrag))
+		marker.Visible = true
+		marker.TextTransparency = 0.5
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if input ~= active then
+			return
+		end
+		local offset = Vector2.new(input.Position.X, input.Position.Y) - centre
+		stickX, stickY, stickSprint = MoveMath.stick(offset.X, offset.Y, RADIUS)
+		local reach = if stickSprint then RADIUS * MoveMath.SprintDrag else RADIUS
+		place(knob, centre + (if offset.Magnitude > reach then offset.Unit * reach else offset))
+		marker.TextTransparency = if stickSprint then 0 else 0.5
+	end)
+	local stopped = false
+	UserInputService.InputEnded:Connect(function(input)
+		if input == active then
+			rest()
+		end
+	end)
+
+	local jump = Instance.new("TextButton")
+	jump.Text = "Jump"
+	jump.Font = Enum.Font.GothamBold
+	jump.TextSize = 18
+	jump.TextColor3 = Color3.new(1, 1, 1)
+	jump.BackgroundColor3 = Color3.new(0, 0, 0)
+	jump.BackgroundTransparency = 0.5
+	jump.Size = UDim2.fromOffset(80, 80)
+	jump.AnchorPoint = Vector2.new(1, 1)
+	jump.Position = UDim2.new(1, -28, 1, -28)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = jump
+	jump.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			jumping = true
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					jumping = false
+				end
+			end)
+		end
+	end)
+	jump.Parent = gui
+	gui.Parent = player:WaitForChild("PlayerGui")
+
+	RunService:BindToRenderStep("TouchMove", Enum.RenderPriority.Input.Value + 1, function()
+		if active then
+			player:Move(Vector3.new(stickX, 0, stickY), true)
+			stopped = false
+		elseif not stopped then
+			player:Move(Vector3.zero, true)
+			stopped = true
+		end
+	end)
+end
+
+if UserInputService.TouchEnabled then
+	task.spawn(buildTouch)
+end
+
+return Movement
+]]></string>
+        <int64 name="SourceAssetId">-1</int64>
+        <BinaryString name="Tags"></BinaryString>
+        <UniqueId name="UniqueId">6cd444ec1e2e0110cb1f25cb00000001</UniqueId>
+      </Properties>
+    </Item>
+    <Item class="ModuleScript" referent="207">
+      <Properties>
+        <string name="Name">Aim</string>
+        <BinaryString name="AttributesSerialize"></BinaryString>
+        <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+        <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+        <ContentId name="LinkedSource">
+          <null>
+          </null>
+        </ContentId>
+        <bool name="DefinesCapabilities">false</bool>
+        <string name="ScriptGuid"></string>
+        <BinaryString name="SerializedOverrides">
+        </BinaryString>
+        <string name="Source"><![CDATA[-- Aiming down sights (client only): hold right mouse or left trigger; tap "Aim" on touch screens
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local AimData = require(game:GetService("ReplicatedStorage"):WaitForChild("AimData"))
+
+local SPEED = 18 -- how quickly the gun comes up
+
+local Aim = { amount = 0 }
+
+local held, toggled = false, false
+local blocked = 0
+local progress, velocity = 0, 0
+local offset = Vector3.zero
+local normal: number? = nil
+local sensitivity = UserInputService.MouseDeltaSensitivity
+local button: TextButton? = nil
+local current: string? = nil
+
+local function isAim(input: InputObject): boolean
+	return input.UserInputType == Enum.UserInputType.MouseButton2 or input.KeyCode == Enum.KeyCode.ButtonL2
+end
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if isAim(input) and (not processed or input.KeyCode == Enum.KeyCode.ButtonL2) then
+		held = true
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if isAim(input) then
+		held = false
+	end
+end)
+
+function Aim.suspend(seconds: number)
+	blocked = math.max(blocked, os.clock() + seconds)
+end
+
+function Aim.wanted(): boolean
+	return (held or toggled) and os.clock() >= blocked
+end
+
+function Aim.update(dt: number, weapon)
+	dt = math.clamp(dt, 0, 1 / 20)
+	local name = if weapon then weapon.name else nil
+	if name ~= current then
+		current, toggled = name, false
+	end
+	local x, y, z = nil, nil, nil
+	if weapon then
+		x, y, z = AimData.offset(weapon.name, weapon.scale)
+	end
+	if x then
+		offset = Vector3.new(x, y, z)
+	end
+	local goal = if x and Aim.wanted() then 1 else 0
+	velocity += ((goal - progress) * SPEED * SPEED - velocity * 2 * SPEED) * dt
+	progress += velocity * dt
+	Aim.amount = math.clamp(progress, 0, 1)
+
+	local camera = workspace.CurrentCamera
+	normal = normal or camera.FieldOfView
+	local fov = normal + ((if name then AimData.fov(name) else normal) - normal) * Aim.amount
+	camera.FieldOfView = fov
+	UserInputService.MouseDeltaSensitivity = sensitivity * fov / normal
+	if button then
+		button.BackgroundTransparency = if toggled then 0.2 else 0.5
+	end
+end
+
+-- moves the view model so its sights sit on the middle of the screen
+function Aim.gun(cf: CFrame): CFrame
+	return cf * CFrame.new(offset * Aim.amount)
+end
+
+if UserInputService.TouchEnabled then
+	task.spawn(function()
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "AimButton"
+		gui.ResetOnSpawn = false
+		gui.DisplayOrder = 20
+		local b = Instance.new("TextButton")
+		b.Text = "Aim"
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 18
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.BackgroundColor3 = Color3.new(0, 0, 0)
+		b.BackgroundTransparency = 0.5
+		b.Size = UDim2.fromOffset(72, 72)
+		b.AnchorPoint = Vector2.new(1, 1)
+		b.Position = UDim2.new(1, -120, 1, -36) -- left of the Jump button
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(1, 0)
+		corner.Parent = b
+		b.Activated:Connect(function()
+			toggled = not toggled
+		end)
+		b.Parent = gui
+		button = b
+		gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	end)
+end
+
+return Aim
+]]></string>
+        <int64 name="SourceAssetId">-1</int64>
+        <BinaryString name="Tags"></BinaryString>
+        <UniqueId name="UniqueId">583227ebda266159cb1f288200000000</UniqueId>
+      </Properties>
+    </Item>
+    <Item class="ModuleScript" referent="208">
+      <Properties>
+        <string name="Name">AimData</string>
+        <BinaryString name="AttributesSerialize"></BinaryString>
+        <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+        <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+        <ContentId name="LinkedSource">
+          <null>
+          </null>
+        </ContentId>
+        <bool name="DefinesCapabilities">false</bool>
+        <string name="ScriptGuid"></string>
+        <BinaryString name="SerializedOverrides">
+        </BinaryString>
+        <string name="Source"><![CDATA[-- Aim-down-sights offsets from nzp-team/quakec (GetWeaponADSOfs, source/shared/weapon_stats.qc)
+local AimData = {}
+
+local OFFSETS = {
+	v_colt = { -3479.2, 1050, -4000 }, v_kar = { -5495.9, 3006.9, -6000 }, v_spring = { -5295.9, 3206.9, -5000 },
+	v_karscope = { -5286, 706.1, -1500 }, v_thomp = { -6200.3, 3407.6, -800 }, v_trench = { -5527.1, 2580.3, -250 },
+	v_m2flame = { -9006.5, 2779.2, 9900 }, v_357 = { -8306.5, 1079.2, -6750 }, v_mg = { -6843.7, 3509.2, -6000 },
+	v_db = { -5801.7, 2612.1, 1250 }, v_sawnoff = { -5801.7, 2612.1, 1250 }, v_m1a1 = { -5387.8, 3250.9, -4500 },
+	v_bar = { -3903.3, 2564.5, 0 }, v_fg = { -11798, 1800, -12000 }, v_gewehr = { -5150, 5200, -2990 },
+	v_ppsh = { -7500, 3000, -500 }, v_mp40 = { -11400, 6500, -1000 }, v_mp5k = { -10400, 5500, -8000 },
+	v_type = { -400, -200, 0 }, v_m16 = { -6100, 200, -1700 }, v_stg = { -9834, 2920, -17000 },
+	v_m1 = { -7700, 2200, -4500 }, v_browning = { -8000, 3020, -6500 }, v_ptrs = { -7200, 906.9, -6500 },
+	v_panzer = { -7679.2, 2900, -20000 },
+}
+
+-- offset in studs, camera space; nil when the weapon has no sights (knife, grenade, akimbo)
+function AimData.offset(name: string, scale: number): (number?, number?, number?)
+	local o = OFFSETS[name]
+	if not o then
+		return nil, nil, nil
+	end
+	return o[1] / 1000 * scale, o[2] / 1000 * scale, -o[3] / 1000 * scale
+end
+
+function AimData.fov(name: string): number
+	return if name == "v_karscope" or name == "v_ptrs" then 30 else 52
+end
+
+return AimData
+]]></string>
+        <int64 name="SourceAssetId">-1</int64>
+        <BinaryString name="Tags"></BinaryString>
+        <UniqueId name="UniqueId">2566c7ef0e4d2239cb1f288200000001</UniqueId>
+      </Properties>
+    </Item>
   </Item>
-  <Item class="ServerScriptService" referent="203">
+  <Item class="ServerScriptService" referent="209">
     <Properties>
       <string name="Name">ServerScriptService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -13419,7 +14273,7 @@ return WeaponFeel
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000039b</UniqueId>
     </Properties>
-    <Item class="Script" referent="204">
+    <Item class="Script" referent="210">
       <Properties>
         <string name="Name">DemoScene</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -13480,8 +14334,41 @@ model.Parent = workspace
         <UniqueId name="UniqueId">34731a86ecf9e35acb1e93aa00000000</UniqueId>
       </Properties>
     </Item>
+    <Item class="Script" referent="211">
+      <Properties>
+        <string name="Name">LeanSync</string>
+        <BinaryString name="AttributesSerialize"></BinaryString>
+        <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+        <bool name="Disabled">false</bool>
+        <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+        <ContentId name="LinkedSource">
+          <null>
+          </null>
+        </ContentId>
+        <token name="RunContext">0</token>
+        <bool name="DefinesCapabilities">false</bool>
+        <string name="ScriptGuid"></string>
+        <BinaryString name="SerializedOverrides">
+        </BinaryString>
+        <string name="Source"><![CDATA[-- Shares each player's lean so others can see it
+local remote = Instance.new("RemoteEvent")
+remote.Name = "LeanEvent"
+remote.Parent = game:GetService("ReplicatedStorage")
+
+remote.OnServerEvent:Connect(function(player, amount)
+	if type(amount) ~= "number" or amount ~= amount or not player.Character then
+		return
+	end
+	player.Character:SetAttribute("Lean", math.clamp(amount, -1, 1))
+end)
+]]></string>
+        <int64 name="SourceAssetId">-1</int64>
+        <BinaryString name="Tags"></BinaryString>
+        <UniqueId name="UniqueId">4e1515f2fc261309cb1f256d00000002</UniqueId>
+      </Properties>
+    </Item>
   </Item>
-  <Item class="ServerStorage" referent="205">
+  <Item class="ServerStorage" referent="212">
     <Properties>
       <string name="Name">ServerStorage</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -13494,7 +14381,7 @@ model.Parent = workspace
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000039c</UniqueId>
     </Properties>
-    <Item class="Folder" referent="206">
+    <Item class="Folder" referent="213">
       <Properties>
         <string name="Name">.build</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -13516,7 +14403,7 @@ model.Parent = workspace
         <BinaryString name="Tags"></BinaryString>
         <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ef0</UniqueId>
       </Properties>
-      <Item class="Script" referent="207">
+      <Item class="Script" referent="214">
         <Properties>
           <string name="Name">notes</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -13540,7 +14427,7 @@ model.Parent = workspace
           <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ef1</UniqueId>
         </Properties>
       </Item>
-      <Item class="Script" referent="208">
+      <Item class="Script" referent="215">
         <Properties>
           <string name="Name">task</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -13566,7 +14453,7 @@ model.Parent = workspace
       </Item>
     </Item>
   </Item>
-  <Item class="ServiceVisibilityService" referent="209">
+  <Item class="ServiceVisibilityService" referent="216">
     <Properties>
       <string name="Name">ServiceVisibilityService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -13582,7 +14469,7 @@ model.Parent = workspace
       <BinaryString name="VisibleServices"><![CDATA[AQAAAAIQAAAAVm9pY2VDaGF0U2VydmljZQ==]]></BinaryString>
     </Properties>
   </Item>
-  <Item class="Teams" referent="210">
+  <Item class="Teams" referent="217">
     <Properties>
       <string name="Name">Teams</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -13596,7 +14483,7 @@ model.Parent = workspace
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003c0</UniqueId>
     </Properties>
   </Item>
-  <Item class="TestService" referent="211">
+  <Item class="TestService" referent="218">
     <Properties>
       <string name="Name">TestService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -13619,7 +14506,7 @@ model.Parent = workspace
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003c1</UniqueId>
     </Properties>
   </Item>
-  <Item class="UGCAvatarService" referent="212">
+  <Item class="UGCAvatarService" referent="219">
     <Properties>
       <string name="Name">UGCAvatarService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -13633,7 +14520,7 @@ model.Parent = workspace
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003c2</UniqueId>
     </Properties>
   </Item>
-  <Item class="VideoService" referent="213">
+  <Item class="VideoService" referent="220">
     <Properties>
       <string name="Name">VideoService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -13647,7 +14534,7 @@ model.Parent = workspace
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003e7</UniqueId>
     </Properties>
   </Item>
-  <Item class="VoiceChatService" referent="214">
+  <Item class="VoiceChatService" referent="221">
     <Properties>
       <string name="Name">VoiceChatService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -13665,7 +14552,7 @@ model.Parent = workspace
       <token name="UseAudioApi">2</token>
     </Properties>
   </Item>
-  <Item class="BranchService" referent="215">
+  <Item class="BranchService" referent="222">
     <Properties>
       <string name="Name">Instance</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -13681,7 +14568,7 @@ model.Parent = workspace
       <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000edc</UniqueId>
     </Properties>
   </Item>
-  <Item class="PermissionsService" referent="216">
+  <Item class="PermissionsService" referent="223">
     <Properties>
       <string name="Name">PermissionsService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
