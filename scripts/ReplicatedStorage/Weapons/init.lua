@@ -263,7 +263,7 @@ local function buildParts(self)
 		end)
 
 		local built, part, mesh = pcall(function()
-			if group.material == "Wood" then
+			if not group.mesh then
 				return localPart(self, start, group, low, high)
 			end
 			return AssetService:CreateMeshPartAsync(Content.fromUri(group.mesh)), nil
