@@ -1,6 +1,6 @@
--- Peeks around wall edges and keeps the view model out of walls (client only)
+-- Peeks around wall edges (client only)
 --   WallLean.apply(dt)           -- each frame, after the camera and WeaponFeel
---   cf = WallLean.guard(weapon, cf, dt)
+--   cf = WallLean.gun(cf)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,12 +11,6 @@ local BEYOND = 4 -- studs of clear view past that wall that count as "open"
 local ROLL = math.rad(9)
 local BODY_ROLL = math.rad(20)
 local HEAD = 0.35 -- room kept between the camera and a side wall
-local GAP = 0.05 -- room kept between the gun and a wall
-local PIVOT = CFrame.new(0.12, -0.18, -0.35)
-local DIRECTIONS = {
-	Vector3.new(0, 0, -1), Vector3.new(-1, 0, -1), Vector3.new(1, 0, -1),
-	Vector3.new(0, 1, -1), Vector3.new(0, -1, -1),
-}
 
 local player = Players.LocalPlayer
 local params = RaycastParams.new()
@@ -27,7 +21,6 @@ local WallLean = {}
 
 local side, shift, roll, speed = 0, 0, 0, 0
 local delta = CFrame.identity
-local retracted = 0
 
 local function cast(origin: Vector3, direction: Vector3): RaycastResult?
 	params.FilterDescendantsInstances = { workspace.CurrentCamera, player.Character }
@@ -85,66 +78,9 @@ function WallLean.apply(dt: number)
 	camera.CFrame = leaned
 end
 
--- gun pose for a retraction of 0..1: slides back first, then raises the muzzle
-local function retraction(amount: number): CFrame
-	local back = math.min(amount / 0.4, 1) * 0.3
-	local tilt = math.clamp((amount - 0.25) / 0.75, 0, 1)
-	return CFrame.new(0, -0.1 * tilt, back)
-		* PIVOT
-		* CFrame.fromOrientation(math.rad(80) * tilt, math.rad(22) * tilt, math.rad(12) * tilt)
-		* PIVOT:Inverse()
-end
-
-local function extremes(weapon): { Vector3 }
-	local points, best = {}, table.create(#DIRECTIONS, -math.huge)
-	for v = 0, weapon.count - 1 do
-		local p = weapon.current[v]
-		for i, direction in DIRECTIONS do
-			local value = p:Dot(direction)
-			if value > best[i] then
-				best[i], points[i] = value, p * weapon.scale
-			end
-		end
-	end
-	return points
-end
-
-function WallLean.guard(weapon, cf: CFrame, dt: number): CFrame
-	cf *= CFrame.Angles(0, 0, roll * 0.5)
-	local eye = workspace.CurrentCamera.CFrame.Position
-	local points = extremes(weapon)
-	local planes = {}
-	for _, p in points do
-		local reach = cf:PointToWorldSpace(p) - eye
-		if reach.Magnitude > 0.01 then
-			local hit = cast(eye, reach + reach.Unit * GAP)
-			if hit then
-				table.insert(planes, hit)
-			end
-		end
-	end
-	local goal = 0
-	if #planes > 0 then
-		goal = WallMath.retract(function(amount)
-			local posed = cf * retraction(amount)
-			for _, p in points do
-				local world = posed:PointToWorldSpace(p)
-				for _, plane in planes do
-					if (world - plane.Position):Dot(plane.Normal) < GAP then
-						return false
-					end
-				end
-			end
-			return true
-		end)
-	end
-	-- pushes back at once so it cannot clip, eases forward again
-	if goal >= retracted then
-		retracted = goal
-	else
-		retracted += (goal - retracted) * (1 - math.exp(-9 * math.min(dt, 0.1)))
-	end
-	return cf * retraction(retracted)
+-- the gun cants a little further than the view while leaned
+function WallLean.gun(cf: CFrame): CFrame
+	return cf * CFrame.Angles(0, 0, roll * 0.5)
 end
 
 RunService:BindToRenderStep("WallLeanRestore", Enum.RenderPriority.Camera.Value - 2, function()

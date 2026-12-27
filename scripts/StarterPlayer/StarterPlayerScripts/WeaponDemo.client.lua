@@ -154,6 +154,6 @@ RunService:BindToRenderStep("WeaponDemo", Enum.RenderPriority.Camera.Value + 2, 
 	Movement.apply(dt)
 	if weapon and weapon.body then
 		local cf = Movement.gun(WeaponFeel.gun(sway(dt, workspace.CurrentCamera.CFrame)))
-		weapon:Step(dt, WallLean.guard(weapon, cf, dt))
+		weapon:Step(dt, WallLean.gun(cf))
 	end
 end)
