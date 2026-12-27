@@ -21,13 +21,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: tools
+          fetch-depth: 2
       - name: Upload
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID || '10795255407' }}
           GH_TOKEN: ${{ github.token }}
-          MESH_NAME: ${{ inputs.name || 'v_colt' }}
+          INPUT_NAME: ${{ inputs.name }}
         run: |
+          export MESH_NAME="${INPUT_NAME:-$(git diff --name-only HEAD~1 HEAD -- 'tools/upload/*.glb' | head -n1 | xargs -r basename -s .glb)}"
+          [ -n "$MESH_NAME" ] || exit 0
           URL=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/lune-org/lune/releases/latest \
             | jq -r '.assets[].browser_download_url' | grep -i linux | grep -i x86_64 | grep '\.zip$' | head -n1)
           curl -fsSL -o /tmp/lune.zip "$URL"

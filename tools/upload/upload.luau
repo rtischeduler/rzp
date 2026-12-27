@@ -26,7 +26,7 @@ local boundary = "rzpupload7f3a"
 local metadata = serde.encode("json", {
 	assetType = "Model",
 	displayName = `rzp {name}`,
-	description = "View model parts. Based on NZ:P assets, CC BY-SA 4.0.",
+	description = if name == "zombies" then "Original zombie character parts." else "View model parts. Based on NZ:P assets, CC BY-SA 4.0.",
 	creationContext = { creator = creator },
 })
 local body = table.concat({
@@ -86,7 +86,23 @@ for _, root in roblox.deserializeModel(data) do
 			if not ok or id == "" then
 				id = item.MeshContent.Uri
 			end
+			local texture = ""
+			pcall(function()
+				texture = item.TextureID
+			end)
+			local surface = item:FindFirstChildOfClass("SurfaceAppearance")
+			if texture == "" and surface then
+				pcall(function()
+					texture = surface.ColorMap
+				end)
+				if texture == "" then
+					pcall(function()
+						texture = surface.ColorMapContent.Uri
+					end)
+				end
+			end
 			table.insert(meshes, {
+				texture = texture,
 				name = item.Name,
 				id = id,
 				size = { item.Size.X, item.Size.Y, item.Size.Z },
