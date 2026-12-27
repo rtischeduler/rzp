@@ -173,7 +173,10 @@ local function buildMesh(self)
 	local mesh = AssetService:CreateEditableMesh()
 	local vertices = {}
 	local rigid = info.rigid
-	for t = 0, self.triangles - (if #self.pieces > 0 then rigid.triangles else 0) - 1 do
+	for t = 0, self.triangles - 1 do
+		if self.covered[t] then
+			continue -- drawn by a separate material part
+		end
 		local corner, uv = {}, {}
 		for c = 0, 2 do
 			local i = t * 3 + c
@@ -201,6 +204,22 @@ local function basis(a: Vector3, b: Vector3, c: Vector3): CFrame
 	local x = (b - a).Unit
 	local z = x:Cross(c - a).Unit
 	return CFrame.fromMatrix(a, x, z:Cross(x), z)
+end
+
+-- wood is meshed here from the model data, so it never depends on an uploaded asset or the skin texture
+local function localPart(self, start: number, group, low: Vector3, high: Vector3): (MeshPart, EditableMesh)
+	local mesh = AssetService:CreateEditableMesh()
+	local middle, ids = (low + high) / 2, {}
+	for t = start + group.first, start + group.first + group.count - 1 do
+		local corner = {}
+		for c = 0, 2 do
+			local v = buffer.readu16(self.indices, (t * 3 + c) * 2)
+			ids[v] = ids[v] or mesh:AddVertex(position(self, 0, v) - middle)
+			corner[c + 1] = ids[v]
+		end
+		mesh:AddTriangle(corner[1], corner[2], corner[3])
+	end
+	return AssetService:CreateMeshPartAsync(Content.fromObject(mesh)), mesh
 end
 
 local function buildParts(self)
@@ -243,20 +262,40 @@ local function buildParts(self)
 			return (p - pa):Cross(axis).Magnitude
 		end)
 
-		local part = AssetService:CreateMeshPartAsync(Content.fromUri(group.mesh))
+		local built, part, mesh = pcall(function()
+			if group.material == "Wood" then
+				return localPart(self, start, group, low, high)
+			end
+			return AssetService:CreateMeshPartAsync(Content.fromUri(group.mesh)), nil
+		end)
+		if not built then
+			-- only this piece falls back to the textured mesh
+			warn("[Weapons] " .. group.material .. " part unavailable: " .. tostring(part))
+			continue
+		end
 		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
 		part.CastShadow = false
 		part.Material = (Enum.Material :: any)[group.material]
 		part.Color = Color3.fromRGB(table.unpack(group.colors[1]))
-		part.Size = Vector3.new(table.unpack(group.size)) * self.scale
+		local rotation = CFrame.identity
+		if mesh then
+			part.Size = part.MeshSize * self.scale
+		else
+			part.Size = Vector3.new(table.unpack(group.size)) * self.scale
+			rotation = CFrame.new(0, 0, 0, table.unpack(group.rot))
+		end
+		for t = start + group.first, start + group.first + group.count - 1 do
+			self.covered[t] = true
+		end
 		table.insert(self.pieces, {
 			part = part,
+			mesh = mesh,
 			colors = group.colors,
 			a = a,
 			b = b,
 			c = c,
 			inverse = basis(pa, position(self, 0, b), position(self, 0, c)):Inverse(),
-			center = CFrame.new((low + high) / 2) * CFrame.new(0, 0, 0, table.unpack(group.rot)),
+			center = CFrame.new((low + high) / 2) * rotation,
 		})
 	end
 end
@@ -293,7 +332,7 @@ function Weapons.load(name: string, scale: number?)
 	local self = setmetatable({ info = require(module), name = name, scale = scale or Weapons.Scale }, Weapons)
 	self.frame, self.first, self.last, self.fps, self.loop = 0, 0, 0, 20, false
 	self.images, self.skins, self.skin, self.current = {}, {}, 1, {}
-	self.pieces = {}
+	self.pieces, self.covered = {}, {}
 	local ok, problem = pcall(function()
 		self.positions = unpack64(self.info.positions)
 		-- frames are stored as differences from the previous frame
@@ -319,6 +358,7 @@ function Weapons.load(name: string, scale: number?)
 				piece.part:Destroy()
 			end
 			table.clear(self.pieces)
+			table.clear(self.covered)
 		end
 		self.body = buildMesh(self)
 	end)
@@ -559,6 +599,9 @@ function Weapons:Destroy()
 	end
 	for _, piece in self.pieces do
 		piece.part:Destroy()
+		if piece.mesh then
+			piece.mesh:Destroy()
+		end
 	end
 	if self.arms then
 		self.arms:Destroy()
