@@ -172,7 +172,8 @@ local function buildMesh(self)
 	local indices, uvs = self.indices, self.uvs
 	local mesh = AssetService:CreateEditableMesh()
 	local vertices = {}
-	for t = 0, self.triangles - 1 do
+	local rigid = info.rigid
+	for t = 0, self.triangles - (if rigid then rigid.triangles else 0) - 1 do
 		local corner, uv = {}, {}
 		for c = 0, 2 do
 			local i = t * 3 + c
@@ -194,6 +195,98 @@ local function buildMesh(self)
 	part.Size = part.MeshSize * self.scale
 	matte(self, part, 1)
 	return { mesh = mesh, part = part, vertices = vertices }
+end
+
+local function basis(a: Vector3, b: Vector3, c: Vector3): CFrame
+	local x = (b - a).Unit
+	local z = x:Cross(c - a).Unit
+	return CFrame.fromMatrix(a, x, z:Cross(x), z)
+end
+
+-- one anchored MeshPart per rigid piece and material, so Roblox materials stay put while it moves
+local function buildParts(self)
+	local rigid = self.info.rigid
+	if not rigid then
+		return
+	end
+	local start = self.triangles - rigid.triangles
+	for _, group in rigid.groups do
+		local mesh = AssetService:CreateEditableMesh()
+		local ids, used = {}, {}
+		local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
+		for t = start + group.first, start + group.first + group.count - 1 do
+			for c = 0, 2 do
+				local v = buffer.readu16(self.indices, (t * 3 + c) * 2)
+				if not ids[v] then
+					ids[v] = true
+					table.insert(used, v)
+					local p = position(self, 0, v)
+					low, high = low:Min(p), high:Max(p)
+				end
+			end
+		end
+		for _, v in used do
+			ids[v] = mesh:AddVertex(position(self, 0, v))
+		end
+		for t = start + group.first, start + group.first + group.count - 1 do
+			mesh:AddTriangle(
+				ids[buffer.readu16(self.indices, t * 6)],
+				ids[buffer.readu16(self.indices, t * 6 + 2)],
+				ids[buffer.readu16(self.indices, t * 6 + 4)]
+			)
+		end
+
+		-- three widely spread vertices tell how this piece has moved
+		local function farthest(measure): number
+			local best, most = used[1], -1
+			for _, v in used do
+				local value = measure(position(self, 0, v))
+				if value > most then
+					best, most = v, value
+				end
+			end
+			return best
+		end
+		local a = used[1]
+		local pa = position(self, 0, a)
+		local b = farthest(function(p)
+			return (p - pa).Magnitude
+		end)
+		local axis = (position(self, 0, b) - pa).Unit
+		local c = farthest(function(p)
+			return (p - pa):Cross(axis).Magnitude
+		end)
+
+		-- resizable meshes use up the client memory budget after a few, so keep a fixed-size copy
+		local fixed = assert(AssetService:CreateEditableMeshAsync(Content.fromObject(mesh), { FixedSize = true }), "out of mesh memory")
+		mesh:Destroy()
+		mesh = fixed
+		local part = AssetService:CreateMeshPartAsync(Content.fromObject(mesh))
+		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
+		part.CastShadow = false
+		part.Material = (Enum.Material :: any)[group.material]
+		part.Color = Color3.fromRGB(table.unpack(group.colors[1]))
+		part.Size = part.MeshSize * self.scale
+		table.insert(self.pieces, {
+			part = part,
+			mesh = mesh,
+			colors = group.colors,
+			a = a,
+			b = b,
+			c = c,
+			inverse = basis(pa, position(self, 0, b), position(self, 0, c)):Inverse(),
+			center = CFrame.new((low + high) / 2),
+		})
+	end
+end
+
+local function placeParts(self, origin: CFrame, parent: Instance)
+	local current = self.current
+	for _, piece in self.pieces do
+		local moved = basis(current[piece.a], current[piece.b], current[piece.c]) * piece.inverse * piece.center
+		piece.part.CFrame = origin * (moved.Rotation + moved.Position * self.scale)
+		piece.part.Parent = parent
+	end
 end
 
 local function image(skin)
@@ -219,6 +312,7 @@ function Weapons.load(name: string, scale: number?)
 	local self = setmetatable({ info = require(module), name = name, scale = scale or Weapons.Scale }, Weapons)
 	self.frame, self.first, self.last, self.fps, self.loop = 0, 0, 0, 20, false
 	self.images, self.skins, self.skin, self.current = {}, {}, 1, {}
+	self.pieces = {}
 	local ok, problem = pcall(function()
 		self.positions = unpack64(self.info.positions)
 		-- frames are stored as differences from the previous frame
@@ -238,6 +332,7 @@ function Weapons.load(name: string, scale: number?)
 		end
 		addArms(self)
 		self.body = buildMesh(self)
+		buildParts(self)
 	end)
 	if not ok then
 		warn("[Weapons] " .. name .. ": " .. tostring(problem))
@@ -252,6 +347,9 @@ function Weapons:SetSkin(index: number)
 		self.skin = index
 		self.body.part.TextureContent = Content.fromObject(self.images[index])
 		matte(self, self.body.part, index)
+		for _, piece in self.pieces do
+			piece.part.Color = Color3.fromRGB(table.unpack(piece.colors[index] or piece.colors[1]))
+		end
 	end
 end
 
@@ -325,6 +423,7 @@ function Weapons:Step(dt: number, origin: CFrame, parent: Instance?)
 	end
 	self.body.part.CFrame = origin
 	self.body.part.Parent = parent or camera
+	placeParts(self, origin, parent or camera)
 	if self.arms then
 		self.arms:Step(self.current, origin, parent or camera, moved, self.frame, following, token, progress)
 	end
@@ -469,6 +568,10 @@ function Weapons:Destroy()
 	if self.body then
 		self.body.part:Destroy()
 		self.body.mesh:Destroy()
+	end
+	for _, piece in self.pieces do
+		piece.part:Destroy()
+		piece.mesh:Destroy()
 	end
 	if self.arms then
 		self.arms:Destroy()

@@ -84,12 +84,69 @@ motion = [
     poses(members[7]),
     poses(members[6]),
 ]
+HINGE = np.array([19.5, CY, -7.2])
+BREECH = np.array([13.3, CY, -4.85])
+OPEN = 42.0
+HANDS = "scripts/ReplicatedStorage/Weapons/Arms/Hands/v_db.lua"
+
+
+def apply(pose, point):
+    return point @ pose[:3] + pose[3]
+
+
+def hinged(body, degrees):
+    a = np.radians(degrees)
+    turn = np.array([[np.cos(a), 0, -np.sin(a)], [0, 1, 0], [np.sin(a), 0, np.cos(a)]])
+    move = HINGE - HINGE @ turn
+    return np.vstack([turn @ body[:3], move @ body[:3] + body[3]])
+
+
+old_barrel = motion[BARREL]
+barrel = []
+for f in range(nf):
+    heading = np.array([1.0, 0, 0]) @ old_barrel[f][:3] @ motion[BODY][f][:3].T
+    angle = np.degrees(np.arctan2(-heading[2], heading[0]))
+    angle = 0 if angle < 10 else min(angle, OPEN) if angle < 25 else OPEN
+    if f in (7, 26):
+        angle = min(angle, 26)
+    barrel.append(hinged(motion[BODY][f], angle))
+barrel = np.array(barrel)
+motion[BARREL] = barrel
+motion[FORE] = barrel
+shift = np.array([apply(barrel[f], BREECH) - apply(old_barrel[f], BREECH) for f in range(nf)])
+
+hands = subprocess.check_output(["git", "show", f"{SOURCE_REV}:{HANDS}"]).decode()
+head, tail = hands.split("\tleft = {", 1)
+before, frames = tail.split("frames = {", 1)
+rows = re.findall(r"\{([^{}]+)\},", frames)
+hand_weight, wrists = np.zeros(nf), np.zeros((nf, 3))
+for f, row in enumerate(rows[:nf]):
+    values = row.split(",")
+    x, y, z = map(float, values[:3])
+    wrists[f] = (-z, -x, y)
+    open_now = np.linalg.norm(shift[f]) > 0.5 and 16 <= f <= 26
+    if open_now:
+        hand_weight[f] = np.clip(1 - (np.linalg.norm(wrists[f] - apply(old_barrel[f], BREECH)) - 12) / 10, 0, 1)
+    d = shift[f] * hand_weight[f]
+    d = np.array([-d[1], d[2], -d[0]])
+    if hand_weight[f] > 0:
+        for i in range(3):
+            values[i] = "%.3f" % (float(values[i]) + d[i])
+            values[-3 + i] = "%.3f" % (float(values[-3 + i]) + d[i] * 0.5)
+        frames = frames.replace("{" + row + "},", "{" + ",".join(values) + "},", 1)
+open(HANDS, "w").write(head + "\tleft = {" + before + "frames = {" + frames)
+
 for part, comp_index in ((SHELL_L, 7), (SHELL_R, 6)):
     center = P[0, members[comp_index]].mean(0)
     for f in range(nf):
-        seated = center @ motion[BARREL][f][:3] + motion[BARREL][f][3]
-        if np.linalg.norm(seated - P[f, members[comp_index]].mean(0)) < 0.8:
-            motion[part][f] = motion[BARREL][f]
+        now = P[f, members[comp_index]].mean(0)
+        if np.linalg.norm(apply(old_barrel[f], center) - now) < 0.8:
+            motion[part][f] = barrel[f]
+            continue
+        weight = np.clip(1 - (np.linalg.norm(now - apply(old_barrel[f], BREECH)) - 4) / 12, 0, 1)
+        if np.linalg.norm(now - wrists[f]) < 12:
+            weight = max(weight, hand_weight[f])
+        motion[part][f][3] += shift[f] * weight
 
 verts, parts, tris, uvs = [], [], [], []
 SIZE = 256
@@ -422,6 +479,35 @@ def paint(variant):
     return '{w=%d,h=%d,data="%s"}' % (SIZE, SIZE, blob(pal + image.tobytes()))
 
 
+STYLES = {
+    "wood": ("Wood", (112, 62, 34), (74, 36, 80)),
+    "checker": ("Fabric", (78, 42, 24), (50, 24, 58)),
+    "steel": ("Metal", (68, 72, 82), (40, 86, 156)),
+    "case": ("Metal", (136, 128, 114), (128, 82, 168)),
+    "brass": ("Metal", (196, 154, 72), (196, 154, 72)),
+    "hull": ("Plastic", (150, 28, 24), (150, 28, 24)),
+    "dark": ("SmoothPlastic", (12, 12, 12), (12, 12, 12)),
+}
+ALIAS = {"edge": "steel", "primer": "brass"}
+
+
+def style_of(coords):
+    u, v = np.mean(coords, axis=0) * SIZE
+    for name, (x, y, w, h) in REGION.items():
+        if x <= u <= x + w and y <= v <= y + h:
+            return ALIAS.get(name, name)
+    raise ValueError((u, v))
+
+
+keys = [(parts[t[0]], style_of(c)) for t, c in zip(tris, uvs)]
+order = sorted(range(len(tris)), key=lambda i: keys[i])
+tris, uvs, keys = [tris[i] for i in order], [uvs[i] for i in order], [keys[i] for i in order]
+groups = []
+for key in sorted(set(keys)):
+    material, first_color, second_color = STYLES[key[1]]
+    groups.append('{part=%d,first=%d,count=%d,material="%s",colors={{%d,%d,%d},{%d,%d,%d}}}' % (
+        key[0], keys.index(key), keys.count(key), material, *first_color, *second_color))
+
 keep = [i for i, t in enumerate(T) if comp[t[0]] in hand_ids]
 new_indices = np.concatenate([T[keep], np.array(tris) + nv]).astype("<u2")
 new_uvs = np.concatenate([U[keep], np.round(np.array(uvs) * 65535).astype("<u2")]).astype("<u2")
@@ -434,8 +520,8 @@ out = re.sub(r'indices="[^"]+"', f'indices="{blob(new_indices.tobytes())}"', out
 out = re.sub(r'uvs="[^"]+"', f'uvs="{blob(new_uvs.tobytes())}"', out)
 skins = ",".join(paint(i) for i in range(2))
 out = re.sub(r"skins=\{.*\},\nanims=", lambda _: f"skins={{{skins}}},\nanims=", out, flags=re.S)
-extra = 'rigid={count=%d,parts=%d,\npoints="%s",\nowner="%s",\nposes="%s"},\n' % (
-    len(rest), len(motion), blob(rest.tobytes()), blob(bytes(parts)), blob(pose_data.tobytes()))
+extra = 'rigid={count=%d,parts=%d,triangles=%d,\ngroups={%s},\npoints="%s",\nowner="%s",\nposes="%s"},\n' % (
+    len(rest), len(motion), len(tris), ",\n".join(groups), blob(rest.tobytes()), blob(bytes(parts)), blob(pose_data.tobytes()))
 out = out.replace("\nanims=", "\n" + extra + "anims=")
 assert len(out) < 190_000 and nv + len(rest) < 60_000, (len(out), len(rest))
 open(PATH, "w").write(out)
