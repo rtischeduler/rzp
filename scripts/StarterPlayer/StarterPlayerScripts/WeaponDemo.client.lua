@@ -6,6 +6,8 @@ local player = game:GetService("Players").LocalPlayer
 player.CameraMode = Enum.CameraMode.LockFirstPerson
 
 local Weapons = require(game:GetService("ReplicatedStorage"):WaitForChild("Weapons"))
+local WeaponFx = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFx"))
+local WeaponFeel = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFeel"))
 
 local names = {}
 for _, name in Weapons.list() do
@@ -27,6 +29,7 @@ local function refresh()
 		if weapon and weapon.name ~= wanted then
 			weapon:Destroy()
 			weapon = nil
+			WeaponFeel.reset()
 		end
 		if wanted and not weapon then
 			weapon = Weapons.load(wanted)
@@ -47,8 +50,12 @@ local function act(action: string)
 		refresh()
 	elseif weapon and weapon.body and action == "fire" then
 		weapon:Play("FIRE")
+		WeaponFx.fire(weapon)
+		WeaponFeel.fire(weapon)
 	elseif weapon and weapon.body and action == "reload" then
-		weapon:Play("RELOAD")
+		if weapon:Play("RELOAD") then
+			WeaponFeel.reload((weapon.last - weapon.first) / weapon.fps)
+		end
 	end
 end
 
@@ -57,7 +64,7 @@ local KEYS = {
 	[Enum.KeyCode.F] = "fire", [Enum.KeyCode.R] = "reload",
 }
 UserInputService.InputBegan:Connect(function(input, processed)
-	local action = KEYS[input.KeyCode]
+	local action = if input.UserInputType == Enum.UserInputType.MouseButton1 then "fire" else KEYS[input.KeyCode]
 	if action and not processed then
 		act(action)
 	end
@@ -87,6 +94,7 @@ for i, button in { { "<", "previous" }, { ">", "next" }, { "Reload", "reload" },
 end
 gui.Parent = player:WaitForChild("PlayerGui")
 
+task.spawn(WeaponFx.prepare)
 task.spawn(refresh)
 
 -- sway: the gun lags behind the view on damped springs, bobs with footsteps and breathes when still
@@ -142,6 +150,6 @@ end
 
 RunService:BindToRenderStep("WeaponDemo", Enum.RenderPriority.Camera.Value + 2, function(dt)
 	if weapon and weapon.body then
-		weapon:Step(dt, sway(dt, workspace.CurrentCamera.CFrame))
+		weapon:Step(dt, WeaponFeel.gun(sway(dt, workspace.CurrentCamera.CFrame)))
 	end
 end)

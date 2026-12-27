@@ -63,7 +63,7 @@ local function loadSkin()
 	local data = require(script:WaitForChild("Skin"))
 	local size = data.size
 	local colour, height = unpack64(data.colour), unpack64(data.height)
-	local pixels, normals = buffer.create(size * size * 4), buffer.create(size * size * 4)
+	local pixels = buffer.create(size * size * 4)
 	local random = Random.new(7)
 	local bumps = buffer.create(size * size * 4)
 	for i = 0, size * size - 1 do
@@ -80,18 +80,17 @@ local function loadSkin()
 	end
 	for y = 0, size - 1 do
 		for x = 0, size - 1 do
-			local normal = Vector3.new(-(at(x + 1, y) - at(x - 1, y)) / 48, (at(x, y + 1) - at(x, y - 1)) / 48, 1).Unit
+			local around = (at(x - 2, y) + at(x + 2, y) + at(x, y - 2) + at(x, y + 2)) / 4
+			local shade = math.clamp(1 + (at(x, y) - around) * 0.006, 0.9, 1.07)
 			local i = (y * size + x) * 4
-			buffer.writeu8(normals, i, math.floor((normal.X * 0.5 + 0.5) * 255 + 0.5))
-			buffer.writeu8(normals, i + 1, math.floor((normal.Y * 0.5 + 0.5) * 255 + 0.5))
-			buffer.writeu8(normals, i + 2, math.floor((normal.Z * 0.5 + 0.5) * 255 + 0.5))
-			buffer.writeu8(normals, i + 3, 255)
+			for c = 0, 2 do
+				buffer.writeu8(pixels, i + c, math.clamp(buffer.readu8(pixels, i + c) * shade, 0, 255))
+			end
 		end
 	end
 	shared = {
 		map = { w = size, h = size, pixels = pixels },
 		colour = newImage(size, pixels),
-		normal = newImage(size, normals),
 		rough = flat(170),
 		metal = flat(0),
 	}
@@ -223,7 +222,6 @@ local function build(data, look, grip, side: number, scale: number)
 	local ok, problem = pcall(function()
 		local appearance = AssetService:CreateSurfaceAppearanceAsync({
 			ColorMap = Content.fromObject(look.colour),
-			NormalMap = Content.fromObject(look.normal),
 			RoughnessMap = Content.fromObject(look.rough),
 			MetalnessMap = Content.fromObject(look.metal),
 		})

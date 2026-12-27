@@ -307,11 +307,12 @@ function Weapons:Blur(out: buffer, w: number, h: number, tanX: number, tanY: num
 	local surfaces = { body }
 	if self.arms then
 		for _, arm in self.arms:Surfaces() do
+			arm.still = true
 			table.insert(surfaces, arm)
 		end
 	end
 	for _, surface in surfaces do
-		local now, before = {}, surface.screen
+		local now, before = {}, if surface.still then nil else surface.screen
 		for v = 0, surface.count - 1 do
 			local p = self.relative:PointToWorldSpace(surface.current[v] * self.scale)
 			local z = -p.Z
