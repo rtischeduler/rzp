@@ -1,4 +1,4 @@
--- Test viewer, shown on join in locked first person. Touch buttons, or Q/E change, F fire, R reload, V hide
+-- Test viewer, shown on join in locked first person. Touch buttons, or Q/E change, hold to fire (mouse, F, R2), R reload, V hide
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -11,6 +11,7 @@ local WeaponFeel = require(game:GetService("ReplicatedStorage"):WaitForChild("We
 local WallLean = require(game:GetService("ReplicatedStorage"):WaitForChild("WallLean"))
 local Movement = require(game:GetService("ReplicatedStorage"):WaitForChild("Movement"))
 local Aim = require(game:GetService("ReplicatedStorage"):WaitForChild("Aim"))
+local FireControl = require(game:GetService("ReplicatedStorage"):WaitForChild("FireControl"))
 
 local names = {}
 for _, name in Weapons.list() do
@@ -21,6 +22,9 @@ end
 
 local index = table.find(names, "v_colt") or 1
 local weapon, shown, loading = nil, true, false
+local trigger = FireControl.new()
+local held = {} -- every mouse button, key or finger currently on the trigger
+local reloadUntil = 0
 
 local function refresh()
 	if loading then
@@ -33,6 +37,8 @@ local function refresh()
 			weapon:Destroy()
 			weapon = nil
 			WeaponFeel.reset()
+			FireControl.cancel(trigger, 0)
+			reloadUntil = 0
 		end
 		if wanted and not weapon then
 			weapon = Weapons.load(wanted)
@@ -51,30 +57,72 @@ local function act(action: string)
 	elseif shown and (action == "previous" or action == "next") then
 		index = (index - 1 + (if action == "next" then 1 else -1)) % #names + 1
 		refresh()
-	elseif weapon and weapon.body and action == "fire" then
-		weapon:Play("FIRE")
-		Movement.suspend(0.4)
-		WeaponFx.fire(weapon)
-		WeaponFeel.fire(weapon)
 	elseif weapon and weapon.body and action == "reload" then
 		if weapon:Play("RELOAD") then
 			local duration = (weapon.last - weapon.first) / weapon.fps
 			Movement.suspend(duration)
 			Aim.suspend(duration)
 			WeaponFeel.reload(duration)
+			FireControl.cancel(trigger)
+			reloadUntil = os.clock() + duration
 		end
 	end
 end
 
+local function shoot(dt: number)
+	local now = os.clock()
+	local ready = weapon ~= nil and weapon.body ~= nil and shown and now >= reloadUntil
+	if not ready then
+		return
+	end
+	if not FireControl.step(trigger, weapon.name, next(held) ~= nil, now, dt) then
+		return
+	end
+	local delay = FireControl.delay(weapon.name)
+	local anims = weapon.info.anims
+	local frames = (anims.FIRE_END or 0) - (anims.FIRE_START or 0)
+	if weapon:Play("FIRE", nil, math.max(Weapons.Fps.FIRE, frames / delay)) and delay < Weapons.Blend then
+		weapon.from = nil -- no easing on fast guns, or the next shot interrupts it
+	end
+	Movement.suspend(0.4)
+	WeaponFx.fire(weapon)
+	WeaponFeel.fire(weapon)
+end
+
+local function source(input: InputObject): any
+	if input.UserInputType == Enum.UserInputType.Touch then
+		return input -- each finger is separate
+	end
+	return if input.KeyCode ~= Enum.KeyCode.Unknown then input.KeyCode else input.UserInputType
+end
+
+local function press(input: InputObject)
+	held[source(input)] = true
+	shoot(0) -- at once, so a tap shorter than a frame still fires
+end
+
 local KEYS = {
 	[Enum.KeyCode.V] = "toggle", [Enum.KeyCode.Q] = "previous", [Enum.KeyCode.E] = "next",
-	[Enum.KeyCode.F] = "fire", [Enum.KeyCode.R] = "reload",
+	[Enum.KeyCode.F] = "fire", [Enum.KeyCode.ButtonR2] = "fire", [Enum.KeyCode.R] = "reload",
 }
 UserInputService.InputBegan:Connect(function(input, processed)
 	local action = if input.UserInputType == Enum.UserInputType.MouseButton1 then "fire" else KEYS[input.KeyCode]
 	if action and not processed then
-		act(action)
+		if action == "fire" then
+			press(input)
+		else
+			act(action)
+		end
 	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	held[source(input)] = nil -- also releases a finger that slid off the Fire button
+	if next(held) == nil then
+		trigger.latched = false
+	end
+end)
+UserInputService.WindowFocusReleased:Connect(function()
+	table.clear(held)
 end)
 
 -- on-screen buttons, above the mobile jump button
@@ -94,9 +142,18 @@ for i, button in { { "<", "previous" }, { ">", "next" }, { "Reload", "reload" },
 	b.AnchorPoint = Vector2.new(1, 0.5)
 	b.Position = UDim2.new(1, if i % 2 == 1 then -88 else -16, 0.3, if i <= 2 then 0 else 52)
 	Instance.new("UICorner").Parent = b
-	b.Activated:Connect(function()
-		act(button[2])
-	end)
+	if button[2] == "fire" then
+		b.InputBegan:Connect(function(input)
+			local kind = input.UserInputType
+			if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then
+				press(input)
+			end
+		end)
+	else
+		b.Activated:Connect(function()
+			act(button[2])
+		end)
+	end
 	b.Parent = gui
 end
 gui.Parent = player:WaitForChild("PlayerGui")
@@ -160,5 +217,6 @@ RunService:BindToRenderStep("WeaponDemo", Enum.RenderPriority.Camera.Value + 2, 
 		local swayed = sway(dt, eye):Lerp(eye, 0.8 * Aim.amount) -- steadier while aiming
 		local cf = Aim.gun(Movement.gun(WeaponFeel.gun(swayed)))
 		weapon:Step(dt, WallLean.gun(cf))
+		shoot(dt)
 	end
 end)
