@@ -24,10 +24,10 @@ end
 local ball = { Shape = Enum.PartType.Ball }
 local S = Enum.Material.SmoothPlastic
 
-part("Floor", Vector3.new(48, 1, 40), Vector3.new(0, 0.6, -36), Color3.fromRGB(255, 255, 255), Enum.Material.WoodPlanks)
-part("RedWall", Vector3.new(1, 14, 28), Vector3.new(-20, 8, -38), Color3.fromRGB(255, 225, 215), Enum.Material.Brick)
+part("Floor", Vector3.new(48, 1, 40), Vector3.new(0, 0.6, -36), Color3.fromRGB(190, 190, 188), S)
+part("RedWall", Vector3.new(1, 14, 28), Vector3.new(-20, 8, -38), Color3.fromRGB(190, 40, 35), Enum.Material.Concrete)
 part("GreenWall", Vector3.new(1, 14, 28), Vector3.new(20, 8, -38), Color3.fromRGB(45, 160, 60), Enum.Material.Concrete)
-part("BackWall", Vector3.new(41, 14, 1), Vector3.new(0, 8, -52.5), Color3.fromRGB(235, 232, 226), Enum.Material.Plaster)
+part("BackWall", Vector3.new(41, 14, 1), Vector3.new(0, 8, -52.5), Color3.fromRGB(225, 222, 215), Enum.Material.Concrete)
 part("Mirror", Vector3.new(7, 7, 7), Vector3.new(-9, 4.6, -40), Color3.fromRGB(240, 240, 240), Enum.Material.Metal, ball)
 	:SetAttribute("Roughness", 0.02)
 part("Glass", Vector3.new(6, 6, 6), Vector3.new(0, 4.3, -32), Color3.fromRGB(235, 248, 255), Enum.Material.Glass, ball)

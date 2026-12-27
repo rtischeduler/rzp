@@ -1,18 +1,10 @@
-name: Publish PBR materials
+name: Revert PBR materials
 
 on:
   push:
     branches: [main]
     paths:
-      - "tools/materials/**"
-      - "!tools/materials/assets.json"
-      - ".github/workflows/materials.yml"
-  workflow_dispatch:
-    inputs:
-      dry_run:
-        description: "Upload textures and build the place, but do NOT publish"
-        type: boolean
-        default: false
+      - "tools/revert_materials.luau"
 
 permissions:
   contents: write
@@ -28,9 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: |
-            tools
-            scripts
+          fetch-depth: 0
 
       - name: Resolve universe ID -> root place ID
         id: place
@@ -101,25 +91,13 @@ jobs:
           chmod +x "$RUNNER_TEMP/lune/lune"
           echo "$RUNNER_TEMP/lune" >> "$GITHUB_PATH"
 
-      - name: Upload textures and write materials into the place
-        env:
-          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
-          UNIVERSE_ID: ${{ steps.place.outputs.universe_id }}
-        run: lune run tools/materials/publish place.rbxl edited.rbxl
-
-      - name: Save uploaded asset ids
-        if: always()
+      - name: Remove the materials
         run: |
-          [ -f tools/materials/assets.json ] || exit 0
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tools/materials/assets.json
-          git diff --cached --quiet && exit 0
-          git commit -qm "Record uploaded material texture ids"
-          git pull -q --rebase --autostash origin main && git push -q origin HEAD:main
+          git show 11e49f8:place/place.rbxlx > original.rbxlx
+          lune run tools/revert_materials place.rbxl original.rbxlx edited.rbxl
 
       - name: Back up original place
-        if: ${{ !inputs.dry_run }}
+        if: ${{ true }}
         uses: actions/upload-artifact@v4
         with:
           name: original-place-backup
@@ -128,7 +106,7 @@ jobs:
 
       - name: Publish place
         id: publish
-        if: ${{ !inputs.dry_run }}
+        if: ${{ true }}
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           PLACE_ID: ${{ steps.place.outputs.place_id }}
