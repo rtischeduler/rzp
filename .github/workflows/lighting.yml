@@ -1,10 +1,10 @@
-name: Revert PBR materials
+name: Publish lighting
 
 on:
   push:
     branches: [main]
     paths:
-      - "tools/revert_materials.luau"
+      - "tools/lighting.luau"
 
 permissions:
   contents: write
@@ -19,8 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Resolve universe ID -> root place ID
         id: place
@@ -91,10 +89,8 @@ jobs:
           chmod +x "$RUNNER_TEMP/lune/lune"
           echo "$RUNNER_TEMP/lune" >> "$GITHUB_PATH"
 
-      - name: Remove the materials
-        run: |
-          git show 11e49f8:place/place.rbxlx > original.rbxlx
-          lune run tools/revert_materials place.rbxl original.rbxlx edited.rbxl
+      - name: Apply lighting and atmosphere
+        run: lune run tools/lighting place.rbxl edited.rbxl
 
       - name: Back up original place
         if: ${{ true }}
