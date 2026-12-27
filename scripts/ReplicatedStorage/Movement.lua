@@ -11,6 +11,7 @@ local MoveMath = require(game:GetService("ReplicatedStorage"):WaitForChild("Move
 local WALK, SPRINT = 12, 22
 local RADIUS = 60
 local PIVOT = CFrame.new(0.12, -0.18, -0.35)
+local LIFT = 0.055 -- studs the view model is raised at all times
 
 local player = Players.LocalPlayer
 
@@ -20,6 +21,8 @@ local stickX, stickY, stickSprint = 0, 0, false
 local padSprint, jumping = false, false
 local blocked = 0
 local pose, poseSpeed = 0, 0
+local turn, turnSpeed = 0, 0
+local clock = 0
 local delta = CFrame.identity
 
 local function humanoidAndRoot()
@@ -61,9 +64,13 @@ local function step(dt: number)
 		local stride = 5.2 + 2 * Movement.run -- studs per footstep
 		Movement.phase = (Movement.phase + speed * dt / stride * math.pi) % (2 * math.pi)
 	end
-	-- critically damped spring so the gun swings down and back up without snapping
-	poseSpeed += (((if running then 1 else 0) - pose) * 110 - poseSpeed * 21) * dt
+	-- slightly loose springs: the gun overshoots a touch, and its rotation trails its position
+	local goal = if running then 1 else 0
+	poseSpeed += ((goal - pose) * 95 - poseSpeed * 15) * dt
 	pose += poseSpeed * dt
+	turnSpeed += ((goal - turn) * 60 - turnSpeed * 11) * dt
+	turn += turnSpeed * dt
+	clock += dt
 end
 
 function Movement.apply(dt: number)
@@ -77,17 +84,27 @@ function Movement.apply(dt: number)
 	camera.CFrame = after
 end
 
--- muzzle drops and swings in to the left, with a little pump on each step
+-- muzzle dips and swings in to the left; while running the arms trail each footstep
 function Movement.gun(cf: CFrame): CFrame
-	local swing = math.sin(Movement.phase) * pose * Movement.walk
-	local lift = math.abs(math.cos(Movement.phase)) * pose * Movement.walk
+	local phase, k = Movement.phase, Movement.walk
+	-- each part lags by a different amount, so they never all turn around at once
+	local side = math.sin(phase - 0.5) * k
+	local up = -math.cos(2 * phase - 1) * k
+	local nod = -math.cos(2 * phase - 1.7) * k
+	local twist = math.sin(phase - 1.2) * k
+	local drift = math.noise(clock * 1.7, 0.5) * k -- no two strides quite alike
+	local amount = 1 + drift * 0.5
 	return cf
-		* CFrame.new(-0.1 * pose + swing * 0.035, -0.12 * pose - lift * 0.03, 0.06 * pose)
+		* CFrame.new(
+			(-0.08 * pose) + side * 0.055 * pose * amount,
+			LIFT - 0.025 * pose + up * 0.03 * pose * amount,
+			0.05 * pose + twist * 0.02 * pose
+		)
 		* PIVOT
 		* CFrame.fromOrientation(
-			math.rad(-26) * pose + lift * math.rad(2.5),
-			math.rad(34) * pose + swing * math.rad(4),
-			math.rad(16) * pose + swing * math.rad(3)
+			math.rad(-13) * turn + (nod * math.rad(3.5) + drift * math.rad(2)) * pose,
+			math.rad(29) * turn + side * math.rad(6) * pose * amount,
+			math.rad(13) * turn + twist * math.rad(6) * pose
 		)
 		* PIVOT:Inverse()
 end

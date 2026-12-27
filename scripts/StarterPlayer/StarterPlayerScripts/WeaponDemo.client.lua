@@ -141,7 +141,7 @@ local function sway(dt: number, cf: CFrame): CFrame
 	), 140, 17, dt)
 
 	local stride, walk = Movement.phase, Movement.walk
-	local bob = Vector3.new(math.sin(stride) * 0.012, -math.abs(math.cos(stride)) * 0.011, 0) * walk
+	local bob = Vector3.new(math.sin(stride) * 0.012, -math.cos(2 * stride) * 0.006, 0) * walk
 	local breath = Vector3.new(math.sin(clock * 0.9) * 0.0012, math.sin(clock * 1.8) * 0.0022, 0)
 	local pivot = CFrame.new(0, 0, -0.6) -- rotate about the gun, not the eye
 	return cf * CFrame.new(shift.value + bob + breath) * pivot

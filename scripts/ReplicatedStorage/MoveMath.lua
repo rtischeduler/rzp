@@ -18,12 +18,13 @@ end
 -- phase advances pi per footstep; run is 0 (walking) to 1 (sprinting)
 -- returns side and up offsets in studs, then pitch and roll in radians
 function MoveMath.bob(phase: number, run: number): (number, number, number, number)
-	local step = math.abs(math.sin(phase))
+	-- smooth curves only: the small second harmonic gives each footfall some weight without a sharp corner
+	local step = -math.cos(2 * phase) - 0.2 * math.cos(4 * phase)
 	local sway = math.sin(phase)
-	return sway * (0.04 + 0.05 * run),
-		(step - 0.64) * (0.11 + 0.11 * run),
-		(step - 0.64) * math.rad(0.35 + 0.65 * run),
-		-sway * math.rad(0.3 + 0.6 * run)
+	return sway * (0.065 + 0.075 * run),
+		step * (0.065 + 0.065 * run),
+		step * math.rad(0.45 + 0.65 * run),
+		-sway * math.rad(0.55 + 0.75 * run)
 end
 
 return MoveMath
