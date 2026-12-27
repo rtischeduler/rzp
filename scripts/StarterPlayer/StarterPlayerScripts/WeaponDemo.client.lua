@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 local player = game:GetService("Players").LocalPlayer
 player.CameraMode = Enum.CameraMode.LockFirstPerson
 
+local Hud = require(game:GetService("ReplicatedStorage"):WaitForChild("Hud"))
 local Weapons = require(game:GetService("ReplicatedStorage"):WaitForChild("Weapons"))
 local WeaponFx = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFx"))
 local WeaponFeel = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFeel"))
@@ -85,7 +86,10 @@ local function shoot(dt: number)
 		weapon.from = nil -- no easing on fast guns, or the next shot interrupts it
 	end
 	Movement.suspend(0.4)
-	WeaponFx.fire(weapon)
+	local struck = WeaponFx.fire(weapon)
+	if struck ~= nil then
+		Hud.shot(struck)
+	end
 	WeaponFeel.fire(weapon)
 end
 
@@ -158,6 +162,7 @@ for i, button in { { "<", "previous" }, { ">", "next" }, { "Reload", "reload" },
 end
 gui.Parent = player:WaitForChild("PlayerGui")
 
+Hud.start()
 task.spawn(WeaponFx.prepare)
 task.spawn(refresh)
 
@@ -212,6 +217,7 @@ RunService:BindToRenderStep("WeaponDemo", Enum.RenderPriority.Camera.Value + 2, 
 	WallLean.apply(dt)
 	Aim.update(dt, if weapon and weapon.body then weapon else nil)
 	Movement.apply(dt)
+	Hud.update(shown and weapon ~= nil and weapon.body ~= nil, Aim.amount)
 	if weapon and weapon.body then
 		local eye = workspace.CurrentCamera.CFrame
 		local swayed = sway(dt, eye):Lerp(eye, 0.8 * Aim.amount) -- steadier while aiming

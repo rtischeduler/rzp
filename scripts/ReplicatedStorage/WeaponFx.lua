@@ -546,15 +546,22 @@ function WeaponFx.fire(weapon)
 	end
 	local camera = workspace.CurrentCamera.CFrame
 	local pellets = profile.pellets or 1
+	local struck = false
 	for _ = 1, pellets do
 		local angle, off = range(0, math.pi * 2), math.sqrt(random:NextNumber()) * profile.spread
 		local direction = (camera.LookVector + camera.RightVector * math.cos(angle) * off
 			+ camera.UpVector * math.sin(angle) * off).Unit
 		local hit = cast(camera.Position, direction)
 		if hit then
+			local model = hit.Instance:FindFirstAncestorOfClass("Model")
+			local humanoid = model and model:FindFirstChildOfClass("Humanoid")
+			if humanoid and humanoid.Health > 0 then
+				struck = true
+			end
 			impact(hit, direction, if pellets > 1 then 0.35 else 1)
 		end
 	end
+	return struck
 end
 
 local function step(dt: number)
