@@ -158,7 +158,216 @@ local function pose(data, grip, side: number): buffer
 	return points
 end
 
-local function build(data, look, grip, side: number, scale: number)
+-- Anti-clipping: fingers open and hands shift until they no longer sink into the gun.
+local TOLERANCE = 0.12 -- overlap allowed, in model units
+local MAX_PUSH = 1.5 -- furthest a whole arm may shift
+local FITTED = { v_colt = true, v_kar = true }
+--[clip
+local function triangles(gun, points)
+	local list, low, high = {}, Vector3.one * 1e9, -Vector3.one * 1e9
+	for t = 0, gun.triangles - 1 do
+		local a = points[buffer.readu16(gun.indices, t * 6)]
+		local b = points[buffer.readu16(gun.indices, t * 6 + 2)]
+		local c = points[buffer.readu16(gun.indices, t * 6 + 4)]
+		table.insert(list, a)
+		table.insert(list, b)
+		table.insert(list, c)
+		low, high = low:Min(a, b, c), high:Max(a, b, c)
+	end
+	return { list = list, low = low, high = high }
+end
+
+local function onSegment(p: Vector3, a: Vector3, b: Vector3): Vector3
+	local d = b - a
+	return a + d * math.clamp((p - a):Dot(d) / (d:Dot(d) + 1e-12), 0, 1)
+end
+
+local function closest(p: Vector3, a: Vector3, b: Vector3, c: Vector3): Vector3
+	local ab, ac, ap = b - a, c - a, p - a
+	local d00, d01, d11, d20, d21 = ab:Dot(ab), ab:Dot(ac), ac:Dot(ac), ap:Dot(ab), ap:Dot(ac)
+	local den = d00 * d11 - d01 * d01 + 1e-12
+	local v, w = (d11 * d20 - d01 * d21) / den, (d00 * d21 - d01 * d20) / den
+	if v >= 0 and w >= 0 and v + w <= 1 then
+		return a + ab * v + ac * w
+	end
+	local best = onSegment(p, a, b)
+	for _, q in { onSegment(p, b, c), onSegment(p, c, a) } do
+		if (q - p).Magnitude < (best - p).Magnitude then
+			best = q
+		end
+	end
+	return best
+end
+
+-- depth of p inside the gun (winding number, so small holes do not matter) and the way out
+local function depth(p: Vector3, gun): (number, Vector3)
+	local low, high, list = gun.low, gun.high, gun.list
+	if p.X < low.X or p.Y < low.Y or p.Z < low.Z or p.X > high.X or p.Y > high.Y or p.Z > high.Z then
+		return 0, Vector3.zero
+	end
+	local angle = 0
+	for i = 1, #list, 3 do
+		local a, b, c = list[i] - p, list[i + 1] - p, list[i + 2] - p
+		local la, lb, lc = a.Magnitude, b.Magnitude, c.Magnitude
+		angle += math.atan2(a:Dot(b:Cross(c)), la * lb * lc + a:Dot(b) * lc + b:Dot(c) * la + c:Dot(a) * lb)
+	end
+	if math.abs(angle) <= math.pi then
+		return 0, Vector3.zero
+	end
+	local nearest, out = math.huge, Vector3.zero
+	for i = 1, #list, 3 do
+		local offset = closest(p, list[i], list[i + 1], list[i + 2]) - p
+		if offset.Magnitude < nearest then
+			nearest, out = offset.Magnitude, offset
+		end
+	end
+	return nearest, if nearest > 1e-6 then out.Unit else Vector3.zero
+end
+
+local function deepest(samples: { Vector3 }, gun): (number, Vector3)
+	local best, way = 0, Vector3.zero
+	for _, p in samples do
+		local d, out = depth(p, gun)
+		if d > best then
+			best, way = d, out
+		end
+	end
+	return best, way
+end
+
+local function capped(push: Vector3): Vector3
+	return if push.Magnitude > MAX_PUSH then push.Unit * MAX_PUSH else push
+end
+--]clip
+
+local FINGERS = { "thumb", "index", "middle", "ring", "pinky" }
+
+-- every step-th vertex whose main bone passes the test
+local function pick(data, step: number, wanted: (number) -> boolean): { number }
+	local found, seen = {}, 0
+	for v = 0, data.vertices - 1 do
+		local main, most = 0, 0
+		for k = 0, 3 do
+			local weight = buffer.readu8(data.weights, v * 4 + k)
+			if weight > most then
+				main, most = buffer.readu8(data.boneIds, v * 4 + k), weight
+			end
+		end
+		if wanted(main) then
+			if seen % step == 0 then
+				table.insert(found, v)
+			end
+			seen += 1
+		end
+	end
+	return found
+end
+
+-- returns a corrected copy of the grip and the shift for the whole arm
+local function fit(data, grip, side: number, gun)
+	local result = table.clone(grip)
+	result.curl = table.clone(grip.curl)
+	local push = Vector3.zero
+
+	local function samples(ids: { number }): { Vector3 }
+		local points, list = pose(data, result, side), {}
+		for _, v in ids do
+			local p = Vector3.new(
+				buffer.readf32(points, v * 12),
+				buffer.readf32(points, v * 12 + 4),
+				buffer.readf32(points, v * 12 + 8)
+			)
+			table.insert(list, p + push)
+		end
+		return list
+	end
+
+	local function shift(ids: { number }, allowed: number)
+		for _ = 1, 8 do
+			local d, way = deepest(samples(ids), gun)
+			if d <= allowed then
+				break
+			end
+			push = capped(push + way * (d - TOLERANCE))
+		end
+	end
+
+	shift(pick(data, 2, function(bone)
+		return bone == 2
+	end), TOLERANCE)
+
+	for _, finger in FINGERS do
+		local ids = pick(data, 2, function(bone)
+			return string.match(data.bones[bone].name, "^%a+") == finger
+		end)
+		local original = grip.curl[finger]
+		-- candidates, smallest change from the authored pose first
+		local tries = {}
+		if finger == "thumb" then
+			for _, k in { 1, 0.7, 0.4, 0.15 } do
+				for _, spread in { 0, 0.3, -0.3, 0.6, -0.6 } do
+					table.insert(tries, { k = k, spread = spread, cost = 1 - k + math.abs(spread) })
+				end
+			end
+			table.sort(tries, function(a, b)
+				return a.cost < b.cost
+			end)
+		else
+			for _, k in { 1, 0.85, 0.7, 0.55, 0.4, 0.25, 0.1, 0, -0.25 } do
+				table.insert(tries, { k = k, spread = 0 })
+			end
+		end
+		local best, chosen = math.huge, original
+		for _, try in tries do
+			local curl = table.clone(original)
+			for i = 1, #curl do
+				if finger ~= "thumb" then
+					if i <= 3 then
+						curl[i] *= try.k
+					end
+				elseif i == 1 or i >= 4 then
+					curl[i] *= try.k
+				elseif i == 2 then
+					curl[i] += try.spread
+				end
+			end
+			result.curl[finger] = curl
+			local d = deepest(samples(ids), gun)
+			if d < best - 0.05 then
+				best, chosen = d, curl
+			end
+			if d <= TOLERANCE then
+				break
+			end
+		end
+		result.curl[finger] = chosen
+		task.wait() -- spread the work over frames
+	end
+
+	shift(pick(data, 3, function(bone)
+		return bone >= 2
+	end), TOLERANCE * 2)
+	return result, push
+end
+
+-- keeps a moving hand out of the moving gun
+local function avoid(arm, gun)
+	local samples = {}
+	for _, v in arm.probes do
+		table.insert(samples, arm.delta * arm.rest[v])
+	end
+	local d, way = deepest(samples, gun)
+	local target = if d > TOLERANCE * 2 then capped(way * (d - TOLERANCE)) else Vector3.zero
+	arm.push = arm.push:Lerp(target, 0.4)
+	arm.settling = (arm.push - target).Magnitude > 0.05
+	arm.delta = CFrame.new(arm.push) * arm.delta
+end
+
+local function build(data, look, grip, side: number, scale: number, gun)
+	local push = Vector3.zero
+	if gun then
+		grip, push = fit(data, grip, side, gun)
+	end
 	local points = pose(data, grip, side)
 	local mesh = AssetService:CreateEditableMesh()
 	local vertices, rest, uvIds = {}, {}, {}
@@ -168,7 +377,7 @@ local function build(data, look, grip, side: number, scale: number)
 			buffer.readf32(points, v * 12),
 			buffer.readf32(points, v * 12 + 4),
 			buffer.readf32(points, v * 12 + 8)
-		)
+		) + push
 		rest[v] = p
 		vertices[v] = mesh:AddVertex(p)
 		local a = p:Abs()
@@ -225,6 +434,10 @@ local function build(data, look, grip, side: number, scale: number)
 	end
 
 	return {
+		probes = gun and pick(data, 14, function(bone)
+			return bone >= 2
+		end),
+		push = Vector3.zero,
 		part = part,
 		mesh = mesh,
 		rest = rest,
@@ -279,9 +492,14 @@ local Set = {}
 Set.__index = Set
 
 function Set:Step(now: { [number]: Vector3 }, origin: CFrame, parent: Instance, posed: boolean)
+	local gun
 	for _, arm in self.arms do
-		if posed then
+		if posed or arm.settling then
 			follow(arm, self.base, now, if arm ~= self.arms[1] then self.arms[1].turn else nil)
+			if arm.probes then
+				gun = gun or triangles(self.gun, now)
+				avoid(arm, gun)
+			end
 		end
 		arm.part.CFrame = origin * (arm.delta.Rotation + arm.delta.Position * self.scale)
 		arm.part.Parent = parent
@@ -310,16 +528,18 @@ function Arms.grip(name: string)
 	return module and require(module)
 end
 
-function Arms.new(name: string, base: { Vector3 }, scale: number)
+-- gun: { indices, triangles } of the weapon without its old hands
+function Arms.new(name: string, base: { Vector3 }, scale: number, gun)
 	local grip = Arms.grip(name)
 	if not grip then
 		return nil
 	end
 	local data, look = loadRig(), loadSkin()
-	local self = setmetatable({ arms = {}, base = base, scale = scale }, Set)
+	local self = setmetatable({ arms = {}, base = base, scale = scale, gun = gun }, Set)
+	local solid = if gun and FITTED[name] then triangles(gun, base) else nil
 	for _, entry in { { grip.right, 1 }, { grip.left, -1 } } do
 		if entry[1] then
-			table.insert(self.arms, build(data, look, entry[1], entry[2], scale))
+			table.insert(self.arms, build(data, look, entry[1], entry[2], scale, solid))
 		end
 	end
 	return self
