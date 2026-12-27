@@ -173,7 +173,7 @@ local function buildMesh(self)
 	local mesh = AssetService:CreateEditableMesh()
 	local vertices = {}
 	local rigid = info.rigid
-	for t = 0, self.triangles - (if rigid then rigid.triangles else 0) - 1 do
+	for t = 0, self.triangles - (if rigid and rigid.uploaded then rigid.triangles else 0) - 1 do
 		local corner, uv = {}, {}
 		for c = 0, 2 do
 			local i = t * 3 + c
@@ -205,12 +205,11 @@ end
 
 local function buildParts(self)
 	local rigid = self.info.rigid
-	if not rigid then
+	if not (rigid and rigid.uploaded) then
 		return
 	end
 	local start = self.triangles - rigid.triangles
 	for _, group in rigid.groups do
-		local mesh = AssetService:CreateEditableMesh()
 		local ids, used = {}, {}
 		local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
 		for t = start + group.first, start + group.first + group.count - 1 do
@@ -224,17 +223,6 @@ local function buildParts(self)
 				end
 			end
 		end
-		for _, v in used do
-			ids[v] = mesh:AddVertex(position(self, 0, v))
-		end
-		for t = start + group.first, start + group.first + group.count - 1 do
-			mesh:AddTriangle(
-				ids[buffer.readu16(self.indices, t * 6)],
-				ids[buffer.readu16(self.indices, t * 6 + 2)],
-				ids[buffer.readu16(self.indices, t * 6 + 4)]
-			)
-		end
-
 		local function farthest(measure): number
 			local best, most = used[1], -1
 			for _, v in used do
@@ -255,24 +243,20 @@ local function buildParts(self)
 			return (p - pa):Cross(axis).Magnitude
 		end)
 
-		local fixed = assert(AssetService:CreateEditableMeshAsync(Content.fromObject(mesh), { FixedSize = true }), "out of mesh memory")
-		mesh:Destroy()
-		mesh = fixed
-		local part = AssetService:CreateMeshPartAsync(Content.fromObject(mesh))
+		local part = AssetService:CreateMeshPartAsync(Content.fromUri(group.mesh))
 		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
 		part.CastShadow = false
 		part.Material = (Enum.Material :: any)[group.material]
 		part.Color = Color3.fromRGB(table.unpack(group.colors[1]))
-		part.Size = part.MeshSize * self.scale
+		part.Size = Vector3.new(table.unpack(group.size)) * self.scale
 		table.insert(self.pieces, {
 			part = part,
-			mesh = mesh,
 			colors = group.colors,
 			a = a,
 			b = b,
 			c = c,
 			inverse = basis(pa, position(self, 0, b), position(self, 0, c)):Inverse(),
-			center = CFrame.new((low + high) / 2),
+			center = CFrame.new((low + high) / 2) * CFrame.new(0, 0, 0, table.unpack(group.rot)),
 		})
 	end
 end
@@ -568,7 +552,6 @@ function Weapons:Destroy()
 	end
 	for _, piece in self.pieces do
 		piece.part:Destroy()
-		piece.mesh:Destroy()
 	end
 	if self.arms then
 		self.arms:Destroy()
