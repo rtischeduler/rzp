@@ -374,7 +374,7 @@ local function spawnPoint(origin: Vector3): Vector3?
 end
 
 local function spawnZombie(at: Vector3, toward: Vector3)
-	local model, pieces = Model.create(random:NextInteger(1, Model.looks))
+	local model, pieces = Model.create()
 	local humanoid = Instance.new("Humanoid")
 	humanoid.RequiresNeck = false
 	humanoid.BreakJointsOnDeath = false
@@ -572,8 +572,12 @@ function Zombies.start()
 	folder.Name = "Zombies"
 	folder.Parent = workspace
 	WeaponFx.onFlesh = Zombies.hit
-	waiting = os.clock() + 3
-	RunService:BindToRenderStep("Zombies", Enum.RenderPriority.Camera.Value - 1, update)
+	task.spawn(function()
+		if Model.load() then
+			waiting = os.clock() + 1
+			RunService:BindToRenderStep("Zombies", Enum.RenderPriority.Camera.Value - 1, update)
+		end
+	end)
 end
 
 return Zombies
