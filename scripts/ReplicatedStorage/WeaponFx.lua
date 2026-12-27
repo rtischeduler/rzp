@@ -1,10 +1,11 @@
 local AssetService = game:GetService("AssetService")
 local RunService = game:GetService("RunService")
+local Aim = require(game:GetService("ReplicatedStorage"):WaitForChild("Aim"))
 
 local WeaponFx = {}
 
 local MAX_HOLES = 64
-local MAX_PUFFS = 90
+local MAX_PUFFS = 130
 local MAX_CHUNKS = 90
 local RANGE = 500
 local UP = Vector3.yAxis
@@ -12,13 +13,13 @@ local UP = Vector3.yAxis
 local NONE = { "knife", "bowie", "_bk", "blade", "betty", "grenade", "sticky", "morphine", "crossbow", "m2flame", "deathbarrel" }
 
 local CLASSES = {
-	{ { "db", "trench", "sawnoff" }, { flash = 0.62, puffs = 4, life = 1.5, speed = 3.4, alpha = 0.34, pellets = 8, spread = 0.055 } },
-	{ { "browning", "v_mg", "v_bar", "v_fg", "deathmachine" }, { flash = 0.5, puffs = 3, life = 1.35, speed = 2.9, alpha = 0.3, spread = 0.018 } },
-	{ { "ptrs", "karscope", "panzer" }, { flash = 0.58, puffs = 4, life = 1.45, speed = 2.5, alpha = 0.34, spread = 0.002 } },
-	{ { "colt", "357", "biatch", "snuff" }, { flash = 0.32, puffs = 2, life = 1.1, speed = 2.1, alpha = 0.26, spread = 0.01 } },
-	{ { "mp40", "mp5k", "thomp", "ppsh", "type" }, { flash = 0.38, puffs = 2, life = 1.15, speed = 2.5, alpha = 0.27, spread = 0.016 } },
+	{ { "db", "trench", "sawnoff" }, { flash = 1.35, puffs = 6, life = 1.5, speed = 3.4, alpha = 0.34, pellets = 8, spread = 0.055 } },
+	{ { "browning", "v_mg", "v_bar", "v_fg", "deathmachine" }, { flash = 1.05, puffs = 4, life = 1.35, speed = 2.9, alpha = 0.3, spread = 0.018 } },
+	{ { "ptrs", "karscope", "panzer" }, { flash = 1.25, puffs = 6, life = 1.45, speed = 2.5, alpha = 0.34, spread = 0.002 } },
+	{ { "colt", "357", "biatch", "snuff" }, { flash = 0.45, puffs = 2, life = 1.1, speed = 2.1, alpha = 0.26, spread = 0.01 } },
+	{ { "mp40", "mp5k", "thomp", "ppsh", "type" }, { flash = 0.62, puffs = 3, life = 1.15, speed = 2.5, alpha = 0.27, spread = 0.016 } },
 }
-local RIFLE = { flash = 0.46, puffs = 2, life = 1.25, speed = 2.7, alpha = 0.3, spread = 0.006 }
+local RIFLE = { flash = 0.9, puffs = 4, life = 1.25, speed = 2.7, alpha = 0.3, spread = 0.006 }
 
 local random = Random.new()
 local function range(a: number, b: number): number
@@ -64,39 +65,37 @@ end
 
 local function puffImage(seed: number): EditableImage
 	return paint(96, function(x, y)
-		local r = math.sqrt(x * x + y * y) + fbm(x * 2.2, y * 2.2, seed) * 0.32
-		local body = math.clamp((0.95 - r) / 0.6, 0, 1)
-		local density = math.clamp(0.75 + fbm(x * 3.5, y * 3.5, seed + 31) * 0.7, 0, 1)
-		local light = 0.86 + fbm(x * 2.8, y * 2.8 - 0.4, seed + 57) * 0.3 - y * 0.08
-		return light, light, light, body * body * (3 - 2 * body) * density
+		-- warp the lookup so the outline billows and curls instead of being round
+		local wx = x + fbm(x * 1.7, y * 1.7, seed + 3) * 0.38
+		local wy = y + fbm(x * 1.7, y * 1.7, seed + 41) * 0.38
+		local r = math.sqrt(wx * wx + wy * wy) + fbm(wx * 2.6, wy * 2.6, seed) * 0.3
+		local body = math.clamp((0.92 - r) / 0.62, 0, 1)
+		local density = math.clamp(0.66 + fbm(wx * 3.8, wy * 3.8, seed + 31) * 0.95, 0, 1)
+		local edge = math.clamp((1 - math.sqrt(x * x + y * y)) / 0.2, 0, 1)
+		local light = 0.86 + fbm(wx * 2.8, wy * 2.8 - 0.4, seed + 57) * 0.3 - y * 0.08
+		return light, light, light, body * body * (3 - 2 * body) * density * edge
 	end)
 end
 
+-- a soft, turbulent ball of burning gas: white-hot centre, orange body, dim red fringe
 local function flashImage(seed: number): EditableImage
-	local noise = Random.new(seed)
-	local spikes = {}
-	local count = noise:NextInteger(4, 7)
-	for i = 1, count do
-		spikes[i] = {
-			angle = (i + noise:NextNumber(-0.3, 0.3)) / count * math.pi * 2,
-			length = noise:NextNumber(0.55, 0.98),
-			width = noise:NextNumber(0.16, 0.34),
-		}
-	end
 	return paint(128, function(x, y)
-		local r = math.sqrt(x * x + y * y)
-		local angle = math.atan2(y, x)
-		local turbulence = fbm(x * 4, y * 4, seed * 3.7)
-		local heat = math.clamp(1 - r / (0.34 + turbulence * 0.12), 0, 1) * 1.8
-		for _, spike in spikes do
-			local off = math.abs((angle - spike.angle + math.pi) % (math.pi * 2) - math.pi)
-			local reach = spike.length * math.max(0, 1 - (off / spike.width) ^ 2)
-			if reach > 0 then
-				heat = math.max(heat, math.clamp(1 - (r + turbulence * 0.14) / reach, 0, 1) * 1.5)
-			end
-		end
-		heat += math.max(0, 1 - r) ^ 3 * 0.3
-		return 1, 0.45 + heat * 0.55, 0.08 + math.max(0, heat - 0.45) * 1.1, heat * 1.25
+		local wx = x + fbm(x * 2.1, y * 2.1, seed * 1.7) * 0.34
+		local wy = y + fbm(x * 2.1, y * 2.1, seed * 2.3) * 0.34
+		local r = math.sqrt(wx * wx + wy * wy)
+		local lobes = fbm(wx * 2.4, wy * 2.4, seed * 3.1)
+		local body = math.clamp(1 - r / (0.7 + lobes * 0.36), 0, 1)
+		local grain = 0.82 + fbm(wx * 6, wy * 6, seed * 5.3) * 0.45
+		local edge = math.clamp((1 - math.sqrt(x * x + y * y)) / 0.25, 0, 1)
+		local heat = math.clamp(body * grain * 1.7, 0, 1) * edge
+		return 1, 0.3 + heat * 0.75, heat * heat * 0.85, heat * 1.3
+	end)
+end
+
+local function glowImage(): EditableImage
+	return paint(64, function(x, y)
+		local k = math.clamp(1 - math.sqrt(x * x + y * y), 0, 1)
+		return 1, 0.58, 0.22, k * k * 0.7
 	end)
 end
 
@@ -163,12 +162,11 @@ local function images()
 	end
 	local made = { puffs = {}, flashes = {}, holes = {} }
 	local ok, problem = pcall(function()
-		for i = 1, 3 do
+		for i = 1, 6 do
 			made.puffs[i] = Content.fromObject(puffImage(i * 11.3))
+			made.flashes[i] = Content.fromObject(flashImage(i * 2.9 + 0.37))
 		end
-		for i = 1, 4 do
-			made.flashes[i] = Content.fromObject(flashImage(i * 29))
-		end
+		made.glow = Content.fromObject(glowImage())
 		for _, style in { "masonry", "metal", "wood", "glass" } do
 			made.holes[style] = {}
 			for i = 1, 2 do
@@ -207,7 +205,7 @@ local function sprite(content, size: number, position: Vector3)
 	at.WorldPosition = position
 	local board = Instance.new("BillboardGui")
 	board.Size = UDim2.fromScale(size * 1.42, size * 1.42)
-	board.LightInfluence = 1
+	board.LightInfluence = 0.65
 	board.ResetOnSpawn = false
 	local label = Instance.new("ImageLabel")
 	label.BackgroundTransparency = 1
@@ -455,41 +453,80 @@ local function muzzlePosition(weapon): Vector3
 		+ workspace.CurrentCamera.CFrame.LookVector * 0.07
 end
 
+-- each layer: distance along the barrel and size (both in flash sizes), peak opacity, brightness
+local LAYERS = {
+	{ 0, 1.9, 0.55, 2, glow = true },
+	{ 0.08, 1, 0.95, 3.5 },
+	{ 0.42, 0.72, 0.85, 3 },
+	{ 0.02, 0.5, 1, 6 },
+}
+
 local function flash(weapon, profile)
 	local shared = images()
 	if not shared then
 		return
 	end
 	local position = muzzlePosition(weapon)
-	local size = profile.flash * range(0.85, 1.2)
-	local at, board, label = sprite(shared.flashes[random:NextInteger(1, #shared.flashes)], size, position)
-	board.LightInfluence = 0
-	board.Brightness = 3
-	local core, coreBoard, coreLabel = sprite(shared.flashes[random:NextInteger(1, #shared.flashes)], size * 0.55, position)
-	coreBoard.LightInfluence = 0
-	coreBoard.Brightness = 6
+	local look = workspace.CurrentCamera.CFrame.LookVector
+	local size = profile.flash * range(0.85, 1.2) * (1 - 0.3 * Aim.amount) -- smaller down the sights
+	local layers = {}
+	for _, layer in LAYERS do
+		local content = if layer.glow then shared.glow else shared.flashes[random:NextInteger(1, #shared.flashes)]
+		local along = size * layer[1] * range(0.8, 1.2)
+		local at, board, label = sprite(content, size * layer[2] * range(0.85, 1.15), position + look * along)
+		board.LightInfluence = 0
+		board.Brightness = layer[4]
+		label.ImageTransparency = 1 - layer[3]
+		table.insert(layers, { at = at, label = label, along = along, alpha = layer[3] })
+	end
 	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(255, 190, 115)
-	light.Brightness = 4
-	light.Range = 16
+	light.Color = Color3.fromRGB(255, 180, 100)
+	light.Brightness = 3 + size * 2
+	light.Range = 12 + size * 10
 	light.Shadows = true
-	light.Parent = at
-	local life = range(0.045, 0.075)
+	light.Parent = layers[2].at
 	table.insert(flashes, {
-		at = at, core = core, label = label, coreLabel = coreLabel, light = light, weapon = weapon,
-		age = 0, life = life,
+		layers = layers, light = light, peak = light.Brightness, weapon = weapon,
+		age = 0, life = range(0.055, 0.085),
 	})
 end
 
+local smoking = {} -- barrels still giving off wisps
+
 local function muzzleSmoke(weapon, profile)
 	local camera = workspace.CurrentCamera
-	local look = camera.CFrame.LookVector
+	local look, right = camera.CFrame.LookVector, camera.CFrame.RightVector
 	local position = muzzlePosition(weapon) + look * 0.12
-	for _ = 1, profile.puffs do
-		local drift = camera.CFrame.RightVector * range(-0.5, 0.5) + UP * range(0.15, 0.7)
-		puff(position + look * range(0, 0.2), look * range(0.6, 1) * profile.speed + drift,
-			Color3.fromRGB(185, 185, 185), profile.flash * range(0.4, 0.65), profile.flash * range(2.2, 3.4),
-			profile.life * range(0.75, 1.35), profile.alpha * range(0.8, 1.2), 0.8)
+	local clear = 1 - 0.5 * Aim.amount
+	local size = profile.flash
+	for _ = 1, random:NextInteger(profile.puffs, profile.puffs + 2) do
+		local shade = random:NextInteger(165, 215)
+		local jet = random:NextNumber() -- fast thin jets mixed with slow thick billows
+		local drift = right * range(-0.7, 0.7) + UP * range(-0.1, 0.8)
+		puff(position + look * range(0, 0.35), look * (0.3 + jet * jet * 1.3) * profile.speed + drift,
+			Color3.fromRGB(shade, shade, shade), size * range(0.22, 0.5), size * range(1.3, 2.9),
+			profile.life * range(0.6, 1.7), profile.alpha * range(0.8, 1.6) * clear, range(0.4, 1.3))
+	end
+	local barrel = smoking[weapon] or { heat = 0, wait = 0 }
+	barrel.heat = math.min(barrel.heat + 0.25 + size * 0.35, 1.6)
+	smoking[weapon] = barrel
+end
+
+local function wisps(dt: number)
+	for weapon, barrel in smoking do
+		barrel.heat -= dt
+		if barrel.heat <= 0 or not (weapon.body and weapon.body.part.Parent) then
+			smoking[weapon] = nil
+			continue
+		end
+		barrel.wait -= dt
+		if barrel.wait <= 0 then
+			barrel.wait = range(0.06, 0.11)
+			local side = workspace.CurrentCamera.CFrame.RightVector * range(-0.12, 0.12)
+			puff(muzzlePosition(weapon), side + UP * range(0.25, 0.55), Color3.fromRGB(200, 200, 200),
+				range(0.05, 0.1), range(0.3, 0.6), range(0.7, 1.3),
+				0.22 * math.min(barrel.heat, 1) * (1 - 0.6 * Aim.amount), 0.5)
+		end
 	end
 end
 
@@ -521,20 +558,25 @@ function WeaponFx.fire(weapon)
 end
 
 local function step(dt: number)
+	wisps(dt)
 	for i = #flashes, 1, -1 do
 		local f = flashes[i]
 		f.age += dt
 		if (f.age >= f.life and f.shown) or not f.weapon.body then
-			f.at:Destroy()
-			f.core:Destroy()
+			for _, layer in f.layers do
+				layer.at:Destroy()
+			end
 			table.remove(flashes, i)
 		else
 			f.shown = true
 			local k = math.clamp(1 - f.age / f.life, 0.25, 1)
 			local position = muzzlePosition(f.weapon)
-			f.at.WorldPosition, f.core.WorldPosition = position, position
-			f.label.ImageTransparency, f.coreLabel.ImageTransparency = 1 - k, 1 - k
-			f.light.Brightness = 4 * k
+			local look = workspace.CurrentCamera.CFrame.LookVector
+			for _, layer in f.layers do
+				layer.at.WorldPosition = position + look * layer.along
+				layer.label.ImageTransparency = 1 - layer.alpha * k
+			end
+			f.light.Brightness = f.peak * k
 		end
 	end
 	for i = #puffs, 1, -1 do
