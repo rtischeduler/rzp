@@ -19,7 +19,10 @@ params.RespectCanCollide = true
 
 local WallLean = {}
 
-local side, shift, roll, speed = 0, 0, 0, 0
+local shift, roll, speed, lean = 0, 0, 0, 0
+-- the lean being held: fixed to the wall it started on, not to where the player is looking
+local held: { side: number, offset: number, inward: Vector3, axis: Vector3, lost: number }? = nil
+local axis = Vector3.xAxis
 local delta = CFrame.identity
 
 local function cast(origin: Vector3, direction: Vector3): RaycastResult?
@@ -27,42 +30,73 @@ local function cast(origin: Vector3, direction: Vector3): RaycastResult?
 	return workspace:Raycast(origin, direction, params)
 end
 
-local function target(eye: CFrame): (number, number)
-	local look = eye.LookVector
-	local flat = Vector3.new(look.X, 0, look.Z)
-	if flat.Magnitude < 0.3 then
-		return 0, 0
-	end
-	flat = flat.Unit
-	local right = flat:Cross(Vector3.yAxis)
+local function open(eye: Vector3, inward: Vector3, sideways: Vector3, distance: number): boolean
+	return cast(eye + sideways, inward * (distance + BEYOND)) == nil
+end
+
+-- starts a lean when the player faces a wall that has an edge within reach
+local function engage(eye: CFrame, flat: Vector3)
 	local hit = cast(eye.Position, flat * ENGAGE)
 	if not hit or -flat:Dot(hit.Normal) < 0.45 then
-		return 0, 0
+		return
 	end
-	return WallMath.choose(side, function(way, offset)
-		return cast(eye.Position, right * way * (offset + HEAD)) == nil
-	end, function(way, offset)
-		return cast(eye.Position + right * way * offset, flat * (hit.Distance + BEYOND)) == nil
+	local inward = Vector3.new(-hit.Normal.X, 0, -hit.Normal.Z)
+	if inward.Magnitude < 0.5 then
+		return
+	end
+	inward = inward.Unit
+	local right = inward:Cross(Vector3.yAxis)
+	local wall = cast(eye.Position, inward * ENGAGE)
+	if not wall then
+		return
+	end
+	local side, offset = WallMath.choose(0, function(way, distance)
+		return cast(eye.Position, right * way * (distance + HEAD)) == nil
+	end, function(way, distance)
+		return open(eye.Position, inward, right * way * distance, wall.Distance)
 	end)
+	if side ~= 0 then
+		held = { side = side, offset = offset + 0.3, inward = inward, axis = right, lost = 0 }
+		axis = right
+	end
+end
+
+-- holds while still behind that wall and past its edge, wherever the player looks around it
+local function update(eye: CFrame, dt: number)
+	local look = eye.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	flat = if flat.Magnitude > 0.05 then flat.Unit else Vector3.zero
+	local current = held
+	if not current then
+		if flat ~= Vector3.zero then
+			engage(eye, flat)
+		end
+		return
+	end
+	local wall = cast(eye.Position, current.inward * (ENGAGE + 0.75))
+	local keep = wall ~= nil
+		and WallMath.keep(
+			flat:Dot(current.inward),
+			open(eye.Position, current.inward, current.axis * current.side * current.offset, wall.Distance)
+		)
+	current.lost = if keep then 0 else current.lost + dt
+	if current.lost > 0.15 then
+		held = nil
+	end
 end
 
 function WallLean.apply(dt: number)
 	dt = math.clamp(dt, 0, 1 / 20)
 	local camera = workspace.CurrentCamera
 	local eye = camera.CFrame
-	local way, offset = target(eye)
-	side = way
-	local goal = 0
-	if way ~= 0 then
-		goal = way * (offset + 0.3)
-	end
+	update(eye, dt)
+	local goal = if held then held.side * held.offset else 0
 	-- critically damped spring: eases out and back without bouncing
 	speed += ((goal - shift) * 81 - speed * 18) * dt
 	shift += speed * dt
 
-	local right = Vector3.new(eye.RightVector.X, 0, eye.RightVector.Z).Unit
 	if shift ~= 0 then -- never push the head through a side wall
-		local direction = right * math.sign(shift)
+		local direction = axis * math.sign(shift)
 		local hit = cast(eye.Position, direction * (math.abs(shift) + HEAD))
 		if hit then
 			local most = math.max(0, hit.Distance - HEAD)
@@ -71,9 +105,11 @@ function WallLean.apply(dt: number)
 			end
 		end
 	end
-	local amount = math.clamp(shift / 2, -1, 1)
-	roll = -amount * ROLL
-	local leaned = (eye + right * shift - Vector3.yAxis * (math.abs(amount) * 0.18)) * CFrame.Angles(0, 0, roll)
+	-- tilt and body lean follow how sideways the lean is from where the player now looks
+	lean = math.clamp(shift / 2 * axis:Dot(eye.RightVector), -1, 1)
+	roll = -lean * ROLL
+	local leaned = (eye + axis * shift - Vector3.yAxis * (math.min(math.abs(shift) / 2, 1) * 0.18))
+		* CFrame.Angles(0, 0, roll)
 	delta = eye:ToObjectSpace(leaned)
 	camera.CFrame = leaned
 end
@@ -104,7 +140,7 @@ local function bodyJoint(character: Model): (Motor6D?, boolean)
 end
 
 RunService.PreSimulation:Connect(function(dt)
-	local amount = math.clamp(shift / 2, -1, 1)
+	local amount = lean
 	if remote and os.clock() - sentAt > 0.1 and (math.abs(amount - sent) > 0.05 or (amount == 0 and sent ~= 0)) then
 		sent, sentAt = amount, os.clock()
 		remote:FireServer(amount)

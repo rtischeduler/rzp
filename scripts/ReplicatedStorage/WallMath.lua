@@ -31,4 +31,9 @@ function WallMath.choose(current: number, reach, open): (number, number)
 	return 0, 0
 end
 
+-- facing: flat look dotted with the direction into the wall; stillOpen: the leaned spot sees past it
+function WallMath.keep(facing: number, stillOpen: boolean): boolean
+	return stillOpen and facing > -0.2 -- turning your back on the wall lets go
+end
+
 return WallMath
