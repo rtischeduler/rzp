@@ -10,6 +10,8 @@ local REACH = 6 -- extra forearm length past the elbow, so the cut end stays off
 local GIRTH = { 1.3, 1.2 } -- thickness of forearm and hand around their bone
 local FINGER_GIRTH = 1.3 -- thickness of the fingers and thumb around their bones
 
+local FLARE = 0.8 -- how much wider the forearm gets toward its off-screen end
+
 local Arms = {}
 
 local rig, shared
@@ -147,6 +149,8 @@ local function pose(data, grip, side: number): buffer
 				local girth = GIRTH[bone] or FINGER_GIRTH
 				local offset = rest[bone]:PointToObjectSpace(p) * Vector3.new(girth, 1, girth)
 				if bone == 1 then
+					local widen = 1 + FLARE * math.clamp(1 - offset.Y / ELBOW, 0, 1) -- 1 at the wrist
+					offset *= Vector3.new(widen, 1, widen)
 					offset -= Vector3.yAxis * (REACH * math.clamp(1 - offset.Y / ELBOW, 0, 1))
 				end
 				sum += posed[bone]:PointToWorldSpace(offset * UNIT) * weight
