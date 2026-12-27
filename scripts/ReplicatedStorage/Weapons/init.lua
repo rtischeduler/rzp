@@ -15,6 +15,9 @@ local Weapons = {}
 Weapons.__index = Weapons
 Weapons.Scale = 1 / 32 -- studs per Quake unit; small so view models stay in front of walls and the blur plane
 Weapons.active = nil -- the weapon last stepped; MotionBlur draws its streaks
+Weapons.Fps = { FIRE = 11, RELOAD = 9, TAKE_OUT = 8, PUT_OUT = 8 } -- animation frames per second
+Weapons.DefaultFps = 8
+Weapons.Blend = 0.14 -- seconds to ease from the old pose into a new animation
 
 local function unpack64(text: string): buffer
 	return EncodingService:DecompressBuffer(
@@ -216,6 +219,7 @@ end
 -- Play("RELOAD"), Play("FIRE"), or Play(first, last, fps, loop)
 function Weapons:Play(first: string | number, last: number?, fps: number?, loop: boolean?): boolean
 	if type(first) == "string" then
+		fps = fps or Weapons.Fps[first]
 		local anims = self.info.anims
 		first, last = anims[first .. "_START"], anims[first .. "_END"]
 		if not first then
@@ -225,7 +229,8 @@ function Weapons:Play(first: string | number, last: number?, fps: number?, loop:
 	local top = self.info.frames - 1
 	self.first = math.clamp(first :: number, 0, top)
 	self.last = math.clamp(last or self.first, self.first, top)
-	self.frame, self.fps, self.loop = self.first, fps or 20, loop == true
+	self.frame, self.fps, self.loop = self.first, fps or Weapons.DefaultFps, loop == true
+	self.from, self.blend = table.clone(self.current), 0
 	return true
 end
 
@@ -238,24 +243,51 @@ function Weapons:Step(dt: number, origin: CFrame, parent: Instance?)
 	end
 	self.frame = nextFrame
 	self.relative = camera.CFrame:ToObjectSpace(origin)
-	local moved = self.posed ~= self.frame
+	local moved = self.posed ~= self.frame or self.from ~= nil
+	local following, token, progress = -1, self.from, 1
 	if moved then
-		local a = math.floor(self.frame)
-		local b, t = math.min(a + 1, self.last), self.frame - a
+		local first, last = self.first, self.last
+		local function key(i: number): number
+			return if self.loop then first + (i - first) % (last - first + 1) else math.clamp(i, first, last)
+		end
+		local i = math.floor(self.frame)
+		local t = self.frame - i
+		local a, b, c, d = key(i - 1), key(i), key(i + 1), key(i + 2)
+		following = c
+		local t2, t3 = t * t, t * t * t
+		-- Catmull-Rom weights: motion flows through each key frame instead of turning sharply on it
+		local wa, wb = (-t3 + 2 * t2 - t) / 2, (3 * t3 - 5 * t2 + 2) / 2
+		local wc, wd = (-3 * t3 + 4 * t2 + t) / 2, (t3 - t2) / 2
+		local blend = 1
+		if self.from then
+			self.blend += dt / Weapons.Blend
+			local x = math.min(self.blend, 1)
+			blend = x * x * (3 - 2 * x)
+		end
 		for v = 0, self.info.vertices - 1 do
-			local p = position(self, a, v):Lerp(position(self, b, v), t)
+			local p = position(self, a, v) * wa
+				+ position(self, b, v) * wb
+				+ position(self, c, v) * wc
+				+ position(self, d, v) * wd
+			if self.from then
+				p = self.from[v]:Lerp(p, blend)
+			end
 			self.current[v] = p
 			local id = self.body.vertices[v]
 			if id then
 				self.body.mesh:SetPosition(id, p)
 			end
 		end
+		progress = blend
+		if blend >= 1 then
+			self.from = nil
+		end
 		self.posed = self.frame
 	end
 	self.body.part.CFrame = origin
 	self.body.part.Parent = parent or camera
 	if self.arms then
-		self.arms:Step(self.current, origin, parent or camera, moved)
+		self.arms:Step(self.current, origin, parent or camera, moved, self.frame, following, token, progress)
 	end
 	Weapons.active = self
 end

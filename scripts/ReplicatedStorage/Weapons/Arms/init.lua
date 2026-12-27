@@ -5,6 +5,10 @@ local EncodingService = game:GetService("EncodingService")
 local UNIT = 0.75
 local ELBOW = 27
 local MAX_TWIST = 0.6
+local SMOOTH = 0.45 -- share of the new wrist rotation taken each step; lower is steadier
+local REACH = 6 -- extra forearm length past the elbow, so the cut end stays off screen
+local GIRTH = { 1.3, 1.2 } -- thickness of forearm and hand around their bone
+local FINGER_GIRTH = 1.3 -- thickness of the fingers and thumb around their bones
 
 local Arms = {}
 
@@ -141,7 +145,12 @@ local function pose(data, grip, side: number): buffer
 			local weight = buffer.readu8(data.weights, v * 4 + k) / 255
 			if weight > 0 then
 				local bone = buffer.readu8(data.boneIds, v * 4 + k)
-				sum += posed[bone]:PointToWorldSpace(rest[bone]:PointToObjectSpace(p) * UNIT) * weight
+				local girth = GIRTH[bone] or FINGER_GIRTH
+				local offset = rest[bone]:PointToObjectSpace(p) * Vector3.new(girth, 1, girth)
+				if bone == 1 then
+					offset -= Vector3.yAxis * (REACH * math.clamp(1 - offset.Y / ELBOW, 0, 1))
+				end
+				sum += posed[bone]:PointToWorldSpace(offset * UNIT) * weight
 			end
 		end
 		buffer.writef32(points, v * 12, sum.X)
@@ -155,6 +164,7 @@ local function build(data, look, grip, side: number, scale: number)
 	local points = pose(data, grip, side)
 	local mesh = AssetService:CreateEditableMesh()
 	local vertices, rest, uvIds = {}, {}, {}
+	local forearm = {} -- share of each vertex that belongs to the forearm bone
 	local radius = 1
 	for v = 0, data.vertices - 1 do
 		local p = Vector3.new(
@@ -164,6 +174,12 @@ local function build(data, look, grip, side: number, scale: number)
 		)
 		rest[v] = p
 		vertices[v] = mesh:AddVertex(p)
+		for k = 0, 3 do
+			local weight = buffer.readu8(data.weights, v * 4 + k)
+			if weight > 0 and buffer.readu8(data.boneIds, v * 4 + k) == 1 then
+				forearm[v] = (forearm[v] or 0) + weight / 255
+			end
+		end
 		local a = p:Abs()
 		radius = math.max(radius, a.X, a.Y, a.Z)
 	end
@@ -188,7 +204,7 @@ local function build(data, look, grip, side: number, scale: number)
 		mesh:SetFaceUVs(mesh:AddTriangle(face[1], face[2], face[3]), uv)
 	end
 	for _, sign in { 1, -1 } do
-		local corner = Vector3.one * (radius * sign)
+		local corner = Vector3.one * (radius * 2 * sign) -- room for the forearm to move
 		mesh:AddTriangle(
 			mesh:AddVertex(corner),
 			mesh:AddVertex(corner - Vector3.xAxis * (0.001 * sign)),
@@ -221,6 +237,14 @@ local function build(data, look, grip, side: number, scale: number)
 		part = part,
 		mesh = mesh,
 		rest = rest,
+		data = data,
+		grip = grip,
+		side = side,
+		bind = table.clone(rest),
+		vertices = vertices,
+		forearm = forearm,
+		wrist = grip.hand.Position,
+		elbow = grip.elbow,
 		current = table.clone(rest),
 		count = data.vertices,
 		triangles = data.triangles,
@@ -265,16 +289,97 @@ local function follow(arm, base: { Vector3 }, now: { [number]: Vector3 }, lead: 
 			turn = lead * CFrame.fromAxisAngle(axis, MAX_TWIST)
 		end
 	end
-	arm.delta = CFrame.new(to) * turn * CFrame.new(-from)
+	arm.smooth = (arm.smooth or turn):Lerp(turn, SMOOTH)
+	local _, lag = arm.smooth:ToObjectSpace(turn):ToAxisAngle()
+	arm.settling = lag > 0.01
+	arm.delta = CFrame.new(to) * arm.smooth * CFrame.new(-from)
+end
+
+-- The hand follows the gun, but the elbow mostly stays put: the forearm only aims at the wrist
+-- and takes half of its roll.
+local function anchorElbow(arm)
+	local wrist = arm.delta * arm.wrist
+	local elbow = arm.elbow + (wrist - arm.wrist) * 0.25
+	local before, after = (arm.wrist - arm.elbow).Unit, (wrist - elbow).Unit
+	local axis = before:Cross(after)
+	local swing = if axis.Magnitude > 1e-6
+		then CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(before:Dot(after), -1, 1)))
+		else CFrame.identity
+	local rollAxis, angle = (swing:Inverse() * arm.delta.Rotation):ToAxisAngle()
+	local roll = math.clamp(angle * rollAxis:Dot(before), -1.2, 1.2) * 0.5
+	local frame = CFrame.new(wrist) * CFrame.fromAxisAngle(after, roll) * swing * CFrame.new(-arm.wrist)
+	local fix = arm.delta:Inverse() * frame
+	for v, share in arm.forearm do
+		local p = arm.bind[v]:Lerp(fix * arm.bind[v], share)
+		arm.rest[v] = p
+		arm.mesh:SetPosition(arm.vertices[v], p)
+	end
+end
+
+local FINGERS = { "index", "middle", "ring", "pinky" }
+
+-- one stored frame: x, y, z, qx, qy, qz, qw, then 4 angles per finger and 5 for the thumb
+local function unpackFrame(values: { number })
+	local hand = CFrame.new(table.unpack(values, 1, 7))
+	local curls = { table.unpack(values, 8) }
+	return hand, curls
+end
+
+local function mix(a: { number }, b: { number }, t: number): { number }
+	local out = table.create(#a)
+	for i, value in a do
+		out[i] = value + (b[i] - value) * t
+	end
+	return out
+end
+
+-- plays the hand animation fitted to this gun: every finger joint, every frame
+local function animate(arm, frame: number, following: number, token: any, blend: number)
+	local frames = arm.grip.frames
+	local i = math.floor(frame)
+	local a = frames[math.clamp(i + 1, 1, #frames)]
+	local b = frames[math.clamp((if following >= 0 then following else i) + 1, 1, #frames)]
+	local handA, curlA = unpackFrame(a)
+	local handB, curlB = unpackFrame(b)
+	local hand, curls = handA:Lerp(handB, frame - i), mix(curlA, curlB, frame - i)
+	if token and token ~= arm.token then
+		arm.token, arm.fromHand, arm.fromCurls = token, arm.lastHand, arm.lastCurls
+	end
+	if blend < 1 and arm.fromHand then
+		hand, curls = arm.fromHand:Lerp(hand, blend), mix(arm.fromCurls, curls, blend)
+	end
+	arm.lastHand, arm.lastCurls = hand, curls
+
+	local curl = {}
+	for index, finger in FINGERS do
+		curl[finger] = { table.unpack(curls, index * 4 - 3, index * 4) }
+	end
+	curl.thumb = { table.unpack(curls, 17, 21) }
+	local elbow = Vector3.new(curls[22], curls[23], curls[24])
+	local points = pose(arm.data, { hand = hand, elbow = elbow, curl = curl }, arm.side)
+	for v = 0, arm.count - 1 do
+		local p = Vector3.new(
+			buffer.readf32(points, v * 12),
+			buffer.readf32(points, v * 12 + 4),
+			buffer.readf32(points, v * 12 + 8)
+		)
+		arm.rest[v] = p
+		arm.mesh:SetPosition(arm.vertices[v], p)
+	end
 end
 
 local Set = {}
 Set.__index = Set
 
-function Set:Step(now: { [number]: Vector3 }, origin: CFrame, parent: Instance, posed: boolean)
+function Set:Step(now: { [number]: Vector3 }, origin: CFrame, parent: Instance, posed: boolean, frame: number, following: number, token: any, blend: number)
 	for _, arm in self.arms do
-		if posed then
+		if arm.grip.frames then
+			if posed then
+				animate(arm, frame, following, token, blend)
+			end
+		elseif posed or arm.settling then
 			follow(arm, self.base, now, if arm ~= self.arms[1] then self.arms[1].turn else nil)
+			anchorElbow(arm)
 		end
 		arm.part.CFrame = origin * (arm.delta.Rotation + arm.delta.Position * self.scale)
 		arm.part.Parent = parent
