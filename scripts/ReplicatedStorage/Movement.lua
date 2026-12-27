@@ -118,17 +118,18 @@ local function circle(size: number, transparency: number, parent: Instance): Fra
 end
 
 local function buildTouch()
-	-- turns off the default thumbstick and jump button; both are replaced below
-	local ok = pcall(function()
-		player.DevTouchMovementMode = Enum.DevTouchMovementMode.Scriptable
+	-- hides the default thumbstick and jump button; LocalScripts may not set DevTouchMovementMode.
+	-- The new controls are built even if this fails.
+	local ok, problem = pcall(function()
+		game:GetService("GuiService").TouchControlsEnabled = false
 	end)
 	if not ok then
-		warn("[Movement] default touch controls could not be turned off")
-		return
+		warn("[Movement] default touch controls stay visible: " .. tostring(problem))
 	end
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "TouchMovement"
 	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 20 -- above the default controls, so touches land here first
 
 	local area = Instance.new("TextButton")
 	area.Text = ""
