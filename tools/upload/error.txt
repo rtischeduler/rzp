@@ -1,0 +1,6 @@
+/home/runner/work/rzp/rzp/tools/upload/upload:57: upload did not finish: {"done":true,"error":{"code":"Unknown","details":{},"message":"Cannot import file with no mesh content"},"operationId":"c1b50000-458e-4bd8-9bf6-d8b857a32a7d","path":"operations/c1b50000-458e-4bd8-9bf6-d8b857a32a7d"}
+[Stack Begin]
+    Script '[C]' - function 'assert'
+    Script '/home/runner/work/rzp/rzp/tools/upload/upload', Line 57
+[Stack End]
+
