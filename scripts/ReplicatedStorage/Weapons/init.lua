@@ -9,6 +9,7 @@ local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
 
 local data = script:WaitForChild("Data")
+local Arms = require(script:WaitForChild("Arms"))
 
 local Weapons = {}
 Weapons.__index = Weapons
@@ -95,19 +96,49 @@ local function anchorBounds(self, mesh: EditableMesh)
 	end
 end
 
+local function hideHands(self, below: number, top: boolean?)
+	local indices, uvs = self.indices, self.uvs
+	local kept = 0
+	for t = 0, self.triangles - 1 do
+		local v = 0
+		for c = 0, 2 do
+			v += buffer.readu16(uvs, t * 12 + c * 4 + 2) / 65535 / 3
+		end
+		if if top then v >= below else v < below then
+			buffer.copy(indices, kept * 6, indices, t * 6, 6)
+			buffer.copy(uvs, kept * 12, uvs, t * 12, 12)
+			kept += 1
+		end
+	end
+	self.triangles = kept
+end
+
+local function addArms(self)
+	local grip = Arms.grip(self.name)
+	if not grip then
+		return
+	end
+	local ok, result = pcall(Arms.new, self.name, table.clone(self.current), self.scale)
+	if ok then
+		self.arms = result
+		hideHands(self, grip.hideBelow, grip.handsTop)
+	else
+		warn("[Weapons] arms unavailable: " .. tostring(result))
+	end
+end
+
 local function buildMesh(self)
 	local info = self.info
-	local indices, uvs = unpack64(info.indices), unpack64(info.uvs)
+	local indices, uvs = self.indices, self.uvs
 	local mesh = AssetService:CreateEditableMesh()
 	local vertices = {}
-	for v = 0, info.vertices - 1 do
-		vertices[v] = mesh:AddVertex(position(self, 0, v))
-	end
-	for t = 0, info.triangles - 1 do
+	for t = 0, self.triangles - 1 do
 		local corner, uv = {}, {}
 		for c = 0, 2 do
 			local i = t * 3 + c
-			corner[c + 1] = vertices[buffer.readu16(indices, i * 2)]
+			local v = buffer.readu16(indices, i * 2)
+			vertices[v] = vertices[v] or mesh:AddVertex(position(self, 0, v))
+			corner[c + 1] = vertices[v]
 			uv[c + 1] = mesh:AddUV(Vector2.new(buffer.readu16(uvs, i * 4) / 65535, buffer.readu16(uvs, i * 4 + 2) / 65535))
 		end
 		local face = mesh:AddTriangle(corner[1], corner[2], corner[3])
@@ -158,11 +189,13 @@ function Weapons.load(name: string, scale: number?)
 		for i, skin in self.info.skins do
 			self.images[i], self.skins[i] = image(skin)
 		end
-		self.body = buildMesh(self)
 		self.indices, self.uvs = unpack64(self.info.indices), unpack64(self.info.uvs)
+		self.triangles = self.info.triangles
 		for v = 0, self.info.vertices - 1 do
 			self.current[v] = position(self, 0, v)
 		end
+		addArms(self)
+		self.body = buildMesh(self)
 	end)
 	if not ok then
 		warn("[Weapons] " .. name .. ": " .. tostring(problem))
@@ -205,18 +238,25 @@ function Weapons:Step(dt: number, origin: CFrame, parent: Instance?)
 	end
 	self.frame = nextFrame
 	self.relative = camera.CFrame:ToObjectSpace(origin)
-	if self.posed ~= self.frame then
+	local moved = self.posed ~= self.frame
+	if moved then
 		local a = math.floor(self.frame)
 		local b, t = math.min(a + 1, self.last), self.frame - a
-		for v, id in self.body.vertices do
+		for v = 0, self.info.vertices - 1 do
 			local p = position(self, a, v):Lerp(position(self, b, v), t)
 			self.current[v] = p
-			self.body.mesh:SetPosition(id, p)
+			local id = self.body.vertices[v]
+			if id then
+				self.body.mesh:SetPosition(id, p)
+			end
 		end
 		self.posed = self.frame
 	end
 	self.body.part.CFrame = origin
 	self.body.part.Parent = parent or camera
+	if self.arms then
+		self.arms:Step(self.current, origin, parent or camera, moved)
+	end
 	Weapons.active = self
 end
 
@@ -225,65 +265,78 @@ end
 -- `always` also marks the still weapon, so blur from the world behind is not painted over it.
 function Weapons:Blur(out: buffer, w: number, h: number, tanX: number, tanY: number, dt: number,
 	exposure: number, maxLength: number, opacity: number, always: boolean): boolean
-	local info = self.info
-	local now, before = {}, self.screen
 	local shutter = exposure / math.max(dt, 1 / 240)
 	local moving = false
-	for v = 0, info.vertices - 1 do
-		local p = self.relative:PointToWorldSpace(self.current[v] * self.scale)
-		local z = -p.Z
-		now[v] = Vector3.new((p.X / z / tanX + 1) * 0.5 * w, (1 - p.Y / z / tanY) * 0.5 * h, z)
-		if before and z > 0.05 and before[v].Z > 0.05 then
-			local d = (now[v] - before[v]) * shutter
-			if d.X * d.X + d.Y * d.Y > 0.5 then
-				moving = true
-			end
+	self.surface = self.surface or {}
+	local body = self.surface
+	body.current, body.count = self.current, self.info.vertices
+	body.indices, body.uvs, body.triangles = self.indices, self.uvs, self.triangles
+	body.skin = self.skins[self.skin]
+	local surfaces = { body }
+	if self.arms then
+		for _, arm in self.arms:Surfaces() do
+			table.insert(surfaces, arm)
 		end
 	end
-	self.screen = now
+	for _, surface in surfaces do
+		local now, before = {}, surface.screen
+		for v = 0, surface.count - 1 do
+			local p = self.relative:PointToWorldSpace(surface.current[v] * self.scale)
+			local z = -p.Z
+			now[v] = Vector3.new((p.X / z / tanX + 1) * 0.5 * w, (1 - p.Y / z / tanY) * 0.5 * h, z)
+			if before and z > 0.05 and before[v].Z > 0.05 then
+				local d = (now[v] - before[v]) * shutter
+				if d.X * d.X + d.Y * d.Y > 0.5 then
+					moving = true
+				end
+			end
+		end
+		surface.screen, surface.before = now, before or now
+	end
 	if not (moving or always) then
 		return false
 	end
-	before = before or now
 
 	local count = w * h
 	local depth = buffer.create(count * 4) -- stores 1 / distance, so 0 is empty
 	local colour = buffer.create(count * 3)
 	local motion = buffer.create(count * 8)
-	local skin = self.skins[self.skin]
-	local indices, uvs = self.indices, self.uvs
-	for t = 0, info.triangles - 1 do
-		local i = buffer.readu16(indices, t * 6)
-		local j = buffer.readu16(indices, t * 6 + 2)
-		local k = buffer.readu16(indices, t * 6 + 4)
-		local a, b, c = now[i], now[j], now[k]
-		local area = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X)
-		if area >= -1e-6 or a.Z < 0.05 or b.Z < 0.05 or c.Z < 0.05 then
-			continue -- back face or behind the eye
-		end
-		local va, vb, vc = a - before[i], b - before[j], c - before[k]
-		for y = math.max(math.floor(math.min(a.Y, b.Y, c.Y)), 0), math.min(math.floor(math.max(a.Y, b.Y, c.Y)), h - 1) do
-			for x = math.max(math.floor(math.min(a.X, b.X, c.X)), 0), math.min(math.floor(math.max(a.X, b.X, c.X)), w - 1) do
-				local px, py = x + 0.5, y + 0.5
-				local wa = ((b.X - px) * (c.Y - py) - (b.Y - py) * (c.X - px)) / area
-				local wb = ((c.X - px) * (a.Y - py) - (c.Y - py) * (a.X - px)) / area
-				local wc = 1 - wa - wb
-				if wa < 0 or wb < 0 or wc < 0 then
-					continue
+	for _, surface in surfaces do
+		local now, before, skin = surface.screen, surface.before, surface.skin
+		local indices, uvs = surface.indices, surface.uvs
+		for t = 0, surface.triangles - 1 do
+			local i = buffer.readu16(indices, t * 6)
+			local j = buffer.readu16(indices, t * 6 + 2)
+			local k = buffer.readu16(indices, t * 6 + 4)
+			local a, b, c = now[i], now[j], now[k]
+			local area = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X)
+			if area >= -1e-6 or a.Z < 0.05 or b.Z < 0.05 or c.Z < 0.05 then
+				continue -- back face or behind the eye
+			end
+			local va, vb, vc = a - before[i], b - before[j], c - before[k]
+			for y = math.max(math.floor(math.min(a.Y, b.Y, c.Y)), 0), math.min(math.floor(math.max(a.Y, b.Y, c.Y)), h - 1) do
+				for x = math.max(math.floor(math.min(a.X, b.X, c.X)), 0), math.min(math.floor(math.max(a.X, b.X, c.X)), w - 1) do
+					local px, py = x + 0.5, y + 0.5
+					local wa = ((b.X - px) * (c.Y - py) - (b.Y - py) * (c.X - px)) / area
+					local wb = ((c.X - px) * (a.Y - py) - (c.Y - py) * (a.X - px)) / area
+					local wc = 1 - wa - wb
+					if wa < 0 or wb < 0 or wc < 0 then
+						continue
+					end
+					local near = wa / a.Z + wb / b.Z + wc / c.Z
+					local at = y * w + x
+					if near <= buffer.readf32(depth, at * 4) then
+						continue
+					end
+					buffer.writef32(depth, at * 4, near)
+					local u = wa * buffer.readu16(uvs, t * 12) + wb * buffer.readu16(uvs, t * 12 + 4) + wc * buffer.readu16(uvs, t * 12 + 8)
+					local v = wa * buffer.readu16(uvs, t * 12 + 2) + wb * buffer.readu16(uvs, t * 12 + 6) + wc * buffer.readu16(uvs, t * 12 + 10)
+					local tx = math.min(math.floor(u / 65535 * skin.w), skin.w - 1)
+					local ty = math.min(math.floor(v / 65535 * skin.h), skin.h - 1)
+					buffer.copy(colour, at * 3, skin.pixels, (ty * skin.w + tx) * 4, 3)
+					buffer.writef32(motion, at * 8, (va.X * wa + vb.X * wb + vc.X * wc) * shutter)
+					buffer.writef32(motion, at * 8 + 4, (va.Y * wa + vb.Y * wb + vc.Y * wc) * shutter)
 				end
-				local near = wa / a.Z + wb / b.Z + wc / c.Z
-				local at = y * w + x
-				if near <= buffer.readf32(depth, at * 4) then
-					continue
-				end
-				buffer.writef32(depth, at * 4, near)
-				local u = wa * buffer.readu16(uvs, t * 12) + wb * buffer.readu16(uvs, t * 12 + 4) + wc * buffer.readu16(uvs, t * 12 + 8)
-				local v = wa * buffer.readu16(uvs, t * 12 + 2) + wb * buffer.readu16(uvs, t * 12 + 6) + wc * buffer.readu16(uvs, t * 12 + 10)
-				local tx = math.min(math.floor(u / 65535 * skin.w), skin.w - 1)
-				local ty = math.min(math.floor(v / 65535 * skin.h), skin.h - 1)
-				buffer.copy(colour, at * 3, skin.pixels, (ty * skin.w + tx) * 4, 3)
-				buffer.writef32(motion, at * 8, (va.X * wa + vb.X * wb + vc.X * wc) * shutter)
-				buffer.writef32(motion, at * 8 + 4, (va.Y * wa + vb.Y * wb + vc.Y * wc) * shutter)
 			end
 		end
 	end
@@ -344,6 +397,10 @@ function Weapons:Destroy()
 	if self.body then
 		self.body.part:Destroy()
 		self.body.mesh:Destroy()
+	end
+	if self.arms then
+		self.arms:Destroy()
+		self.arms = nil
 	end
 	for _, texture in self.images do
 		texture:Destroy()
