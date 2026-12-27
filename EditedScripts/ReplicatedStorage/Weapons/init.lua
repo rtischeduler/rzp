@@ -15,9 +15,8 @@ local Weapons = {}
 Weapons.__index = Weapons
 Weapons.Scale = 1 / 32 -- studs per Quake unit; small so view models stay in front of walls and the blur plane
 Weapons.active = nil -- the weapon last stepped; MotionBlur draws its streaks
-Weapons.Fps = { FIRE = 14, RELOAD = 13, TAKE_OUT = 11, PUT_OUT = 11 } -- animation frames per second
-Weapons.DefaultFps = 12
-Weapons.Blend = 0.08 -- seconds to ease from the old pose into a new animation
+Weapons.FPS = 12 -- default animation frames per second
+Weapons.Blend = 0.15 -- seconds to ease from the old pose into a new animation
 
 local function unpack64(text: string): buffer
 	return EncodingService:DecompressBuffer(
@@ -180,7 +179,7 @@ function Weapons.load(name: string, scale: number?)
 		return nil
 	end
 	local self = setmetatable({ info = require(module), name = name, scale = scale or Weapons.Scale }, Weapons)
-	self.frame, self.first, self.last, self.fps, self.loop = 0, 0, 0, 20, false
+	self.frame, self.first, self.last, self.fps, self.loop = 0, 0, 0, Weapons.FPS, false
 	self.images, self.skins, self.skin, self.current = {}, {}, 1, {}
 	local ok, problem = pcall(function()
 		self.positions = unpack64(self.info.positions)
@@ -219,7 +218,6 @@ end
 -- Play("RELOAD"), Play("FIRE"), or Play(first, last, fps, loop)
 function Weapons:Play(first: string | number, last: number?, fps: number?, loop: boolean?): boolean
 	if type(first) == "string" then
-		fps = fps or Weapons.Fps[first]
 		local anims = self.info.anims
 		first, last = anims[first .. "_START"], anims[first .. "_END"]
 		if not first then
@@ -229,8 +227,8 @@ function Weapons:Play(first: string | number, last: number?, fps: number?, loop:
 	local top = self.info.frames - 1
 	self.first = math.clamp(first :: number, 0, top)
 	self.last = math.clamp(last or self.first, self.first, top)
-	self.frame, self.fps, self.loop = self.first, fps or Weapons.DefaultFps, loop == true
-	self.from, self.blend = table.clone(self.current), 0
+	self.frame, self.fps, self.loop = self.first, fps or Weapons.FPS, loop == true
+	self.from, self.blend, self.posed = table.clone(self.current), 0, nil
 	return true
 end
 
@@ -245,30 +243,24 @@ function Weapons:Step(dt: number, origin: CFrame, parent: Instance?)
 	self.relative = camera.CFrame:ToObjectSpace(origin)
 	local moved = self.posed ~= self.frame or self.from ~= nil
 	if moved then
-		local first, last = self.first, self.last
-		local function key(i: number): number
-			return if self.loop then first + (i - first) % (last - first + 1) else math.clamp(i, first, last)
-		end
-		local i = math.floor(self.frame)
-		local t = self.frame - i
-		local a, b, c, d = key(i - 1), key(i), key(i + 1), key(i + 2)
+		local a = math.floor(self.frame)
+		local b, t = math.min(a + 1, self.last), self.frame - a
+		-- Catmull-Rom through the neighbouring frames, so speed does not jump at each keyframe
+		local before, after = math.max(a - 1, self.first), math.min(b + 1, self.last)
 		local t2, t3 = t * t, t * t * t
-		-- Catmull-Rom weights: motion flows through each key frame instead of turning sharply on it
-		local wa, wb = (-t3 + 2 * t2 - t) / 2, (3 * t3 - 5 * t2 + 2) / 2
-		local wc, wd = (-3 * t3 + 4 * t2 + t) / 2, (t3 - t2) / 2
-		local blend = 1
+		local w0, w1 = (-t3 + 2 * t2 - t) / 2, (3 * t3 - 5 * t2 + 2) / 2
+		local w2, w3 = (-3 * t3 + 4 * t2 + t) / 2, (t3 - t2) / 2
+		local ease = 1
 		if self.from then
-			self.blend += dt / Weapons.Blend
-			local x = math.min(self.blend, 1)
-			blend = x * x * (3 - 2 * x)
+			self.blend += dt
+			local x = math.min(self.blend / Weapons.Blend, 1)
+			ease = x * x * (3 - 2 * x)
 		end
 		for v = 0, self.info.vertices - 1 do
-			local p = position(self, a, v) * wa
-				+ position(self, b, v) * wb
-				+ position(self, c, v) * wc
-				+ position(self, d, v) * wd
+			local p = position(self, before, v) * w0 + position(self, a, v) * w1
+				+ position(self, b, v) * w2 + position(self, after, v) * w3
 			if self.from then
-				p = self.from[v]:Lerp(p, blend)
+				p = self.from[v]:Lerp(p, ease)
 			end
 			self.current[v] = p
 			local id = self.body.vertices[v]
@@ -276,10 +268,10 @@ function Weapons:Step(dt: number, origin: CFrame, parent: Instance?)
 				self.body.mesh:SetPosition(id, p)
 			end
 		end
-		if blend >= 1 then
+		self.posed = self.frame
+		if ease >= 1 then
 			self.from = nil
 		end
-		self.posed = self.frame
 	end
 	self.body.part.CFrame = origin
 	self.body.part.Parent = parent or camera
