@@ -26,3 +26,6 @@ Weapon assets are from [nzp-team/assets](https://github.com/nzp-team/assets), (C
 
 ## Arms
 `Weapons/Arms` is a shared bare-arm rig (skeleton, skin and texture) that replaces the hands and sleeves baked into a view model. To add it to another weapon, add an entry to `Arms/Grips.lua`: wrist CFrame, elbow position, finger curl angles, palm vertex indices from the original hand, and `hideBelow` (the skin V coordinate where the old arm texture starts).
+
+## PBR materials
+`tools/materials/generate.py` makes seamless 1024px colour, normal, roughness and metalness maps for ten materials (Concrete, Plaster, Brick, WoodPlanks, Wood, Metal, CorrodedMetal, Cobblestone, Asphalt, Ground). Pushing to `tools/materials/` uploads new or changed images with `ROBLOX_API_KEY` (needs asset write), adds them as `MaterialService` overrides, so every part using those materials picks them up, and publishes the place. Asset ids are cached in `tools/materials/assets.json`.
