@@ -163,6 +163,7 @@ local function build(data, look, grip, side: number, scale: number)
 	local points = pose(data, grip, side)
 	local mesh = AssetService:CreateEditableMesh()
 	local vertices, rest, uvIds = {}, {}, {}
+	local forearm = {} -- share of each vertex that belongs to the forearm bone
 	local radius = 1
 	for v = 0, data.vertices - 1 do
 		local p = Vector3.new(
@@ -172,6 +173,12 @@ local function build(data, look, grip, side: number, scale: number)
 		)
 		rest[v] = p
 		vertices[v] = mesh:AddVertex(p)
+		for k = 0, 3 do
+			local weight = buffer.readu8(data.weights, v * 4 + k)
+			if weight > 0 and buffer.readu8(data.boneIds, v * 4 + k) == 1 then
+				forearm[v] = (forearm[v] or 0) + weight / 255
+			end
+		end
 		local a = p:Abs()
 		radius = math.max(radius, a.X, a.Y, a.Z)
 	end
@@ -196,7 +203,7 @@ local function build(data, look, grip, side: number, scale: number)
 		mesh:SetFaceUVs(mesh:AddTriangle(face[1], face[2], face[3]), uv)
 	end
 	for _, sign in { 1, -1 } do
-		local corner = Vector3.one * (radius * sign)
+		local corner = Vector3.one * (radius * 2 * sign) -- room for the forearm to move
 		mesh:AddTriangle(
 			mesh:AddVertex(corner),
 			mesh:AddVertex(corner - Vector3.xAxis * (0.001 * sign)),
@@ -229,6 +236,11 @@ local function build(data, look, grip, side: number, scale: number)
 		part = part,
 		mesh = mesh,
 		rest = rest,
+		bind = table.clone(rest),
+		vertices = vertices,
+		forearm = forearm,
+		wrist = grip.hand.Position,
+		elbow = grip.elbow,
 		current = table.clone(rest),
 		count = data.vertices,
 		triangles = data.triangles,
@@ -279,6 +291,27 @@ local function follow(arm, base: { Vector3 }, now: { [number]: Vector3 }, lead: 
 	arm.delta = CFrame.new(to) * arm.smooth * CFrame.new(-from)
 end
 
+-- The hand follows the gun, but the elbow mostly stays put: the forearm only aims at the wrist
+-- and takes half of its roll.
+local function anchorElbow(arm)
+	local wrist = arm.delta * arm.wrist
+	local elbow = arm.elbow + (wrist - arm.wrist) * 0.25
+	local before, after = (arm.wrist - arm.elbow).Unit, (wrist - elbow).Unit
+	local axis = before:Cross(after)
+	local swing = if axis.Magnitude > 1e-6
+		then CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(before:Dot(after), -1, 1)))
+		else CFrame.identity
+	local rollAxis, angle = (swing:Inverse() * arm.delta.Rotation):ToAxisAngle()
+	local roll = math.clamp(angle * rollAxis:Dot(before), -1.2, 1.2) * 0.5
+	local frame = CFrame.new(wrist) * CFrame.fromAxisAngle(after, roll) * swing * CFrame.new(-arm.wrist)
+	local fix = arm.delta:Inverse() * frame
+	for v, share in arm.forearm do
+		local p = arm.bind[v]:Lerp(fix * arm.bind[v], share)
+		arm.rest[v] = p
+		arm.mesh:SetPosition(arm.vertices[v], p)
+	end
+end
+
 local Set = {}
 Set.__index = Set
 
@@ -286,6 +319,7 @@ function Set:Step(now: { [number]: Vector3 }, origin: CFrame, parent: Instance, 
 	for _, arm in self.arms do
 		if posed or arm.settling then
 			follow(arm, self.base, now, if arm ~= self.arms[1] then self.arms[1].turn else nil)
+			anchorElbow(arm)
 		end
 		arm.part.CFrame = origin * (arm.delta.Rotation + arm.delta.Position * self.scale)
 		arm.part.Parent = parent
