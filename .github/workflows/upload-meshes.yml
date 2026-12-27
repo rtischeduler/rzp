@@ -4,8 +4,12 @@ on:
   push:
     branches: [main]
     paths:
-      - "tools/upload/v_db.glb"
+      - "tools/upload/*.glb"
   workflow_dispatch:
+    inputs:
+      name:
+        description: Weapon to upload (tools/upload/<name>.glb)
+        default: v_colt
 
 permissions:
   contents: write
@@ -22,15 +26,16 @@ jobs:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID || '10795255407' }}
           GH_TOKEN: ${{ github.token }}
+          MESH_NAME: ${{ inputs.name || 'v_colt' }}
         run: |
           URL=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/lune-org/lune/releases/latest \
             | jq -r '.assets[].browser_download_url' | grep -i linux | grep -i x86_64 | grep '\.zip$' | head -n1)
           curl -fsSL -o /tmp/lune.zip "$URL"
           unzip -q /tmp/lune.zip -d /tmp/lune
           chmod +x /tmp/lune/lune
-          rm -f tools/upload/result.json tools/upload/error.txt
+          rm -f "tools/upload/result_$MESH_NAME.json" tools/upload/error.txt
           /tmp/lune/lune run tools/upload/upload 2>&1 | tee /tmp/log.txt
-          [ -f tools/upload/result.json ] || tail -c 1500 /tmp/log.txt > tools/upload/error.txt
+          [ -f "tools/upload/result_$MESH_NAME.json" ] || tail -c 1500 /tmp/log.txt > tools/upload/error.txt
       - name: Save result
         run: |
           git config user.name "github-actions[bot]"

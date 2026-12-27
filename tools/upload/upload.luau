@@ -7,6 +7,7 @@ local roblox = require("@lune/roblox")
 
 local key = process.env.ROBLOX_API_KEY
 local universe = process.env.UNIVERSE_ID
+local name = process.env.MESH_NAME
 
 local function call(url, options)
 	options = options or {}
@@ -24,8 +25,8 @@ local creator = if info.user then { userId = string.match(info.user, "%d+") } el
 local boundary = "rzpupload7f3a"
 local metadata = serde.encode("json", {
 	assetType = "Model",
-	displayName = "rzp double barrel",
-	description = "Double-barrel view model. Based on NZ:P assets, CC BY-SA 4.0.",
+	displayName = `rzp {name}`,
+	description = "View model parts. Based on NZ:P assets, CC BY-SA 4.0.",
 	creationContext = { creator = creator },
 })
 local body = table.concat({
@@ -34,10 +35,10 @@ local body = table.concat({
 	"",
 	metadata,
 	"--" .. boundary,
-	'Content-Disposition: form-data; name="fileContent"; filename="v_db.glb"',
+	`Content-Disposition: form-data; name="fileContent"; filename="{name}.glb"`,
 	"Content-Type: model/gltf-binary",
 	"",
-	fs.readFile("tools/upload/v_db.glb"),
+	fs.readFile(`tools/upload/{name}.glb`),
 	"--" .. boundary .. "--",
 	"",
 }, "\r\n")
@@ -94,5 +95,5 @@ for _, root in roblox.deserializeModel(data) do
 		end
 	end
 end
-fs.writeFile("tools/upload/result.json", serde.encode("json", meshes))
+fs.writeFile(`tools/upload/result_{name}.json`, serde.encode("json", meshes))
 print(`uploaded asset {assetId} with {#meshes} meshes`)

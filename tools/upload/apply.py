@@ -1,10 +1,10 @@
-import json, re
+import json, os, re, sys
 import numpy as np
 
-path = "scripts/ReplicatedStorage/Weapons/Data/v_db.lua"
+name, path, output = sys.argv[1:4]
 s = open(path).read()
-expected = json.load(open("tools/upload/expected.json"))
-result = {m["name"]: m for m in json.load(open("tools/upload/result.json"))}
+expected = json.load(open(f"tools/upload/expected_{name}.json"))
+result = {m["name"]: m for m in json.load(open(f"tools/upload/result_{name}.json"))}
 found = [result[f"g{i}"] for i in range(len(expected))]
 want = np.array([e[0] for e in expected])
 got = np.array([m["cframe"][:3] for m in found])
@@ -35,4 +35,5 @@ def add(match):
 s = re.sub(r'\{part=\d+,first=\d+,count=\d+,(?:mesh="[^"]*",size=\{[^}]*\},rot=\{[^}]*\},)?',
            lambda m: add([re.match(r"\{part=\d+,first=\d+,count=\d+,", m[0])[0]]), s)
 s = re.sub(r"uploaded=true,", "", s).replace("rigid={", "rigid={uploaded=true,", 1)
-open(path, "w").write(s)
+os.makedirs(os.path.dirname(output), exist_ok=True)
+open(output, "w").write(s)

@@ -1,8 +1,9 @@
-import base64, json, re, struct
+import base64, json, re, struct, sys
 import numpy as np
 import zstandard
 
-s = open("scripts/ReplicatedStorage/Weapons/Data/v_db.lua").read()
+name, source = sys.argv[1:3] if len(sys.argv) > 2 else ("v_db", "scripts/ReplicatedStorage/Weapons/Data/v_db.lua")
+s = open(source).read()
 
 
 def un(t):
@@ -61,9 +62,9 @@ document = json.dumps({
     "buffers": [{"byteLength": len(binary)}],
 }).encode()
 document += b" " * (-len(document) % 4)
-with open("tools/upload/v_db.glb", "wb") as f:
+with open(f"tools/upload/{name}.glb", "wb") as f:
     f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(document) + len(binary)))
     f.write(struct.pack("<I4s", len(document), b"JSON") + document)
     f.write(struct.pack("<I4s", len(binary), b"BIN\0") + binary)
-json.dump(expected, open("tools/upload/expected.json", "w"))
+json.dump(expected, open(f"tools/upload/expected_{name}.json", "w"))
 print(len(groups), "meshes")
