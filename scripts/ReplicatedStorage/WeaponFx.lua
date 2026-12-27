@@ -557,6 +557,9 @@ function WeaponFx.fire(weapon)
 			local humanoid = model and model:FindFirstChildOfClass("Humanoid")
 			if humanoid and humanoid.Health > 0 then
 				struck = true
+				if WeaponFx.onFlesh then
+					WeaponFx.onFlesh(hit, direction, weapon.name, pellets)
+				end
 			end
 			impact(hit, direction, if pellets > 1 then 0.35 else 1)
 		end

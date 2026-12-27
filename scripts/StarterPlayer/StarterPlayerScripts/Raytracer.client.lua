@@ -73,7 +73,7 @@ end
 local function staticParts()
 	local list = {}
 	for _, part in workspace:GetDescendants() do
-		if part:IsA("BasePart") and not part:IsA("Terrain") and part.Anchored and part.Transparency < 0.999 then
+		if part:IsA("BasePart") and not part:IsA("Terrain") and part.Anchored and part.Transparency < 0.999 and not part:FindFirstAncestor("Zombies") then
 			table.insert(list, part)
 		end
 	end
