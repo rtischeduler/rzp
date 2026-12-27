@@ -1,0 +1,155 @@
+-- Test viewer, shown on join in locked first person. Touch buttons, or Q/E change, F fire, R reload, V hide
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = game:GetService("Players").LocalPlayer
+player.CameraMode = Enum.CameraMode.LockFirstPerson
+
+local Weapons = require(game:GetService("ReplicatedStorage"):WaitForChild("Weapons"))
+local WeaponFx = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFx"))
+local WeaponFeel = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFeel"))
+
+local names = {}
+for _, name in Weapons.list() do
+	if name:sub(1, 2) == "v_" then
+		table.insert(names, name)
+	end
+end
+
+local index = table.find(names, "v_colt") or 1
+local weapon, shown, loading = nil, true, false
+
+local function refresh()
+	if loading then
+		return
+	end
+	loading = true
+	repeat
+		local wanted = if shown then names[index] else nil
+		if weapon and weapon.name ~= wanted then
+			weapon:Destroy()
+			weapon = nil
+			WeaponFeel.reset()
+		end
+		if wanted and not weapon then
+			weapon = Weapons.load(wanted)
+			if not weapon then
+				break
+			end
+		end
+	until (if shown then names[index] else nil) == (weapon and weapon.name)
+	loading = false
+end
+
+local function act(action: string)
+	if action == "toggle" then
+		shown = not shown
+		refresh()
+	elseif shown and (action == "previous" or action == "next") then
+		index = (index - 1 + (if action == "next" then 1 else -1)) % #names + 1
+		refresh()
+	elseif weapon and weapon.body and action == "fire" then
+		weapon:Play("FIRE")
+		WeaponFx.fire(weapon)
+		WeaponFeel.fire(weapon)
+	elseif weapon and weapon.body and action == "reload" then
+		if weapon:Play("RELOAD") then
+			WeaponFeel.reload((weapon.last - weapon.first) / weapon.fps)
+		end
+	end
+end
+
+local KEYS = {
+	[Enum.KeyCode.V] = "toggle", [Enum.KeyCode.Q] = "previous", [Enum.KeyCode.E] = "next",
+	[Enum.KeyCode.F] = "fire", [Enum.KeyCode.R] = "reload",
+}
+UserInputService.InputBegan:Connect(function(input, processed)
+	local action = if input.UserInputType == Enum.UserInputType.MouseButton1 then "fire" else KEYS[input.KeyCode]
+	if action and not processed then
+		act(action)
+	end
+end)
+
+-- on-screen buttons, above the mobile jump button
+local gui = Instance.new("ScreenGui")
+gui.Name = "WeaponButtons"
+gui.ResetOnSpawn = false
+for i, button in { { "<", "previous" }, { ">", "next" }, { "Reload", "reload" }, { "Fire", "fire" } } do
+	local b = Instance.new("TextButton")
+	b.Name = button[2]
+	b.Text = button[1]
+	b.TextScaled = true
+	b.Font = Enum.Font.GothamBold
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.BackgroundColor3 = Color3.new(0, 0, 0)
+	b.BackgroundTransparency = 0.5
+	b.Size = UDim2.fromOffset(64, 44)
+	b.AnchorPoint = Vector2.new(1, 0.5)
+	b.Position = UDim2.new(1, if i % 2 == 1 then -88 else -16, 0.3, if i <= 2 then 0 else 52)
+	Instance.new("UICorner").Parent = b
+	b.Activated:Connect(function()
+		act(button[2])
+	end)
+	b.Parent = gui
+end
+gui.Parent = player:WaitForChild("PlayerGui")
+
+task.spawn(WeaponFx.prepare)
+task.spawn(refresh)
+
+-- sway: the gun lags behind the view on damped springs, bobs with footsteps and breathes when still
+local function spring()
+	return { value = Vector3.zero, speed = Vector3.zero }
+end
+local function settle(s, target: Vector3, stiffness: number, damping: number, dt: number)
+	s.speed += ((target - s.value) * stiffness - s.speed * damping) * dt
+	s.value += s.speed * dt
+end
+
+local turn, shift = spring(), spring()
+local lastLook: CFrame? = nil
+local stride, walk, clock = 0, 0, 0
+
+local function sway(dt: number, cf: CFrame): CFrame
+	dt = math.clamp(dt, 1 / 240, 1 / 30)
+	clock += dt
+	local pitch, yaw = 0, 0
+	if lastLook then
+		local x, y = lastLook:ToObjectSpace(cf):ToOrientation()
+		pitch, yaw = x / dt, y / dt
+	end
+	lastLook = cf.Rotation
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local velocity = if root then cf:VectorToObjectSpace(root.AssemblyLinearVelocity) else Vector3.zero
+	local rising = if root then root.AssemblyLinearVelocity.Y else 0
+	local grounded = humanoid ~= nil and humanoid.FloorMaterial ~= Enum.Material.Air
+	local speed = if grounded then Vector2.new(velocity.X, velocity.Z).Magnitude else 0
+	walk += (math.clamp(speed / 16, 0, 1.2) - walk) * (1 - math.exp(-8 * dt))
+	stride += speed * dt * 0.55
+
+	settle(turn, Vector3.new(
+		math.clamp(-pitch * 0.025, -0.09, 0.09),
+		math.clamp(-yaw * 0.025, -0.12, 0.12),
+		math.clamp(-yaw * 0.018 - velocity.X * 0.003, -0.09, 0.09)
+	), 110, 15, dt)
+	settle(shift, Vector3.new(
+		math.clamp(-velocity.X * 0.0008, -0.015, 0.015),
+		math.clamp(-rising * 0.0012, -0.04, 0.04), -- dips on jumps, lifts on falls
+		math.clamp(velocity.Z * 0.0006, -0.012, 0.012)
+	), 140, 17, dt)
+
+	local bob = Vector3.new(math.sin(stride) * 0.012, -math.abs(math.cos(stride)) * 0.011, 0) * walk
+	local breath = Vector3.new(math.sin(clock * 0.9) * 0.0012, math.sin(clock * 1.8) * 0.0022, 0)
+	local pivot = CFrame.new(0, 0, -0.6) -- rotate about the gun, not the eye
+	return cf * CFrame.new(shift.value + bob + breath) * pivot
+		* CFrame.fromOrientation(turn.value.X, turn.value.Y, turn.value.Z + math.sin(stride) * 0.012 * walk)
+		* pivot:Inverse()
+end
+
+RunService:BindToRenderStep("WeaponDemo", Enum.RenderPriority.Camera.Value + 2, function(dt)
+	if weapon and weapon.body then
+		weapon:Step(dt, WeaponFeel.gun(sway(dt, workspace.CurrentCamera.CFrame)))
+	end
+end)
