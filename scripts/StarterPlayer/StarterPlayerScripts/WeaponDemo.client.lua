@@ -8,6 +8,7 @@ player.CameraMode = Enum.CameraMode.LockFirstPerson
 local Weapons = require(game:GetService("ReplicatedStorage"):WaitForChild("Weapons"))
 local WeaponFx = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFx"))
 local WeaponFeel = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFeel"))
+local WallLean = require(game:GetService("ReplicatedStorage"):WaitForChild("WallLean"))
 
 local names = {}
 for _, name in Weapons.list() do
@@ -149,7 +150,9 @@ local function sway(dt: number, cf: CFrame): CFrame
 end
 
 RunService:BindToRenderStep("WeaponDemo", Enum.RenderPriority.Camera.Value + 2, function(dt)
+	WallLean.apply(dt)
 	if weapon and weapon.body then
-		weapon:Step(dt, WeaponFeel.gun(sway(dt, workspace.CurrentCamera.CFrame)))
+		local cf = WeaponFeel.gun(sway(dt, workspace.CurrentCamera.CFrame))
+		weapon:Step(dt, WallLean.guard(weapon, cf, dt))
 	end
 end)
