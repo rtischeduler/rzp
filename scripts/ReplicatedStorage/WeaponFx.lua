@@ -426,9 +426,8 @@ local function muzzleVertices(weapon)
 	if found then
 		return found
 	end
-	local scale, origin = weapon.info.scale[1], weapon.info.origin[1]
 	local function depth(v: number): number
-		return -(buffer.readu8(weapon.positions, v * 3) * scale + origin)
+		return weapon:Rest(v).Z
 	end
 	local used, front = {}, math.huge
 	for i = 0, weapon.triangles * 3 - 1 do

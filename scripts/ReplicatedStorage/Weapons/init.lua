@@ -36,12 +36,49 @@ function Weapons.list(): { string }
 end
 
 local function position(self, frame: number, v: number): Vector3
+	if v >= self.info.vertices then
+		return self.extra[frame * (self.count - self.info.vertices) + v - self.info.vertices]
+	end
 	local at = (frame * self.info.vertices + v) * 3
 	local s, o, p = self.info.scale, self.info.origin, self.positions
 	local x = buffer.readu8(p, at) * s[1] + o[1]
 	local y = buffer.readu8(p, at + 1) * s[2] + o[2]
 	local z = buffer.readu8(p, at + 2) * s[3] + o[3]
 	return Vector3.new(-y, z, -x) -- Quake (forward, left, up) to Roblox
+end
+
+local function buildRigid(self)
+	local rigid = self.info.rigid
+	if not rigid then
+		return
+	end
+	local points, owner, poses = unpack64(rigid.points), unpack64(rigid.owner), unpack64(rigid.poses)
+	self.extra = table.create(self.info.frames * rigid.count)
+	for frame = 0, self.info.frames - 1 do
+		local matrix = {}
+		for part = 0, rigid.parts - 1 do
+			local m = {}
+			for i = 0, 11 do
+				m[i] = buffer.readf32(poses, ((part * self.info.frames + frame) * 12 + i) * 4)
+			end
+			matrix[part] = m
+		end
+		for v = 0, rigid.count - 1 do
+			local x = buffer.readf32(points, v * 12)
+			local y = buffer.readf32(points, v * 12 + 4)
+			local z = buffer.readf32(points, v * 12 + 8)
+			local m = matrix[buffer.readu8(owner, v)]
+			local px = x * m[0] + y * m[3] + z * m[6] + m[9]
+			local py = x * m[1] + y * m[4] + z * m[7] + m[10]
+			local pz = x * m[2] + y * m[5] + z * m[8] + m[11]
+			self.extra[frame * rigid.count + v] = Vector3.new(-py, pz, -px)
+		end
+	end
+	self.count += rigid.count
+end
+
+function Weapons:Rest(v: number): Vector3
+	return position(self, 0, v)
 end
 
 local function solid(shade: number): EditableImage
@@ -82,7 +119,7 @@ local function anchorBounds(self, mesh: EditableMesh)
 	if not self.radius then
 		local radius = 1
 		for frame = 0, self.info.frames - 1 do
-			for v = 0, self.info.vertices - 1 do
+			for v = 0, self.count - 1 do
 				local p = position(self, frame, v):Abs()
 				radius = math.max(radius, p.X, p.Y, p.Z)
 			end
@@ -194,7 +231,9 @@ function Weapons.load(name: string, scale: number?)
 		end
 		self.indices, self.uvs = unpack64(self.info.indices), unpack64(self.info.uvs)
 		self.triangles = self.info.triangles
-		for v = 0, self.info.vertices - 1 do
+		self.count = self.info.vertices
+		buildRigid(self)
+		for v = 0, self.count - 1 do
 			self.current[v] = position(self, 0, v)
 		end
 		addArms(self)
@@ -264,7 +303,7 @@ function Weapons:Step(dt: number, origin: CFrame, parent: Instance?)
 			local x = math.min(self.blend, 1)
 			blend = x * x * (3 - 2 * x)
 		end
-		for v = 0, self.info.vertices - 1 do
+		for v = 0, self.count - 1 do
 			local p = position(self, a, v) * wa
 				+ position(self, b, v) * wb
 				+ position(self, c, v) * wc
@@ -301,7 +340,7 @@ function Weapons:Blur(out: buffer, w: number, h: number, tanX: number, tanY: num
 	local moving = false
 	self.surface = self.surface or {}
 	local body = self.surface
-	body.current, body.count = self.current, self.info.vertices
+	body.current, body.count = self.current, self.count
 	body.indices, body.uvs, body.triangles = self.indices, self.uvs, self.triangles
 	body.skin = self.skins[self.skin]
 	local surfaces = { body }
