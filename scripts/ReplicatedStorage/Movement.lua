@@ -7,8 +7,9 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local MoveMath = require(game:GetService("ReplicatedStorage"):WaitForChild("MoveMath"))
+local Aim = require(game:GetService("ReplicatedStorage"):WaitForChild("Aim"))
 
-local WALK, SPRINT = 12, 22
+local WALK, SPRINT, AIMED = 12, 22, 8
 local RADIUS = 60
 local PIVOT = CFrame.new(0.12, -0.18, -0.35)
 local LIFT = 0.055 -- studs the view model is raised at all times
@@ -48,8 +49,8 @@ local function step(dt: number)
 	local wants = stickSprint or padSprint or UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
 	local velocity = root.AssemblyLinearVelocity
 	local speed = Vector2.new(velocity.X, velocity.Z).Magnitude
-	local sprinting = wants and forward and os.clock() >= blocked
-	humanoid.WalkSpeed = if sprinting then SPRINT else WALK
+	local sprinting = wants and forward and os.clock() >= blocked and not Aim.wanted()
+	humanoid.WalkSpeed = if sprinting then SPRINT elseif Aim.wanted() then AIMED else WALK
 	if jumping then
 		humanoid.Jump = true
 	end
@@ -77,7 +78,7 @@ function Movement.apply(dt: number)
 	step(math.clamp(dt, 0, 1 / 20))
 	local camera = workspace.CurrentCamera
 	local x, y, pitch, roll = MoveMath.bob(Movement.phase, Movement.run)
-	local k = Movement.walk
+	local k = Movement.walk * (1 - 0.7 * Aim.amount)
 	local before = camera.CFrame
 	local after = before * CFrame.new(x * k, y * k, 0) * CFrame.Angles(pitch * k, 0, roll * k)
 	delta = before:ToObjectSpace(after)
@@ -97,7 +98,7 @@ function Movement.gun(cf: CFrame): CFrame
 	return cf
 		* CFrame.new(
 			(-0.08 * pose) + side * 0.055 * pose * amount,
-			LIFT - 0.025 * pose + up * 0.03 * pose * amount,
+			LIFT * (1 - Aim.amount) - 0.025 * pose + up * 0.03 * pose * amount,
 			0.05 * pose + twist * 0.02 * pose
 		)
 		* PIVOT

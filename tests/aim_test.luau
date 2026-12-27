@@ -1,0 +1,6 @@
+local A = require("../scripts/ReplicatedStorage/AimData")
+local x, y, z = A.offset("v_colt", 1 / 32)
+assert(x < 0 and y > 0 and z > 0, "colt moves left, up, back")
+assert(A.offset("v_knife", 1) == nil, "no sights on knife")
+assert(A.fov("v_karscope") < A.fov("v_colt"), "scope zooms more")
+print("aim ok")

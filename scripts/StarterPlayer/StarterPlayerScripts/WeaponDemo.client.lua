@@ -10,6 +10,7 @@ local WeaponFx = require(game:GetService("ReplicatedStorage"):WaitForChild("Weap
 local WeaponFeel = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFeel"))
 local WallLean = require(game:GetService("ReplicatedStorage"):WaitForChild("WallLean"))
 local Movement = require(game:GetService("ReplicatedStorage"):WaitForChild("Movement"))
+local Aim = require(game:GetService("ReplicatedStorage"):WaitForChild("Aim"))
 
 local names = {}
 for _, name in Weapons.list() do
@@ -59,6 +60,7 @@ local function act(action: string)
 		if weapon:Play("RELOAD") then
 			local duration = (weapon.last - weapon.first) / weapon.fps
 			Movement.suspend(duration)
+			Aim.suspend(duration)
 			WeaponFeel.reload(duration)
 		end
 	end
@@ -151,9 +153,12 @@ end
 
 RunService:BindToRenderStep("WeaponDemo", Enum.RenderPriority.Camera.Value + 2, function(dt)
 	WallLean.apply(dt)
+	Aim.update(dt, if weapon and weapon.body then weapon else nil)
 	Movement.apply(dt)
 	if weapon and weapon.body then
-		local cf = Movement.gun(WeaponFeel.gun(sway(dt, workspace.CurrentCamera.CFrame)))
+		local eye = workspace.CurrentCamera.CFrame
+		local swayed = sway(dt, eye):Lerp(eye, 0.8 * Aim.amount) -- steadier while aiming
+		local cf = Aim.gun(Movement.gun(WeaponFeel.gun(swayed)))
 		weapon:Step(dt, WallLean.gun(cf))
 	end
 end)
