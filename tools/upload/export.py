@@ -1,4 +1,4 @@
-import base64, re
+import base64, json, re, struct
 import numpy as np
 import zstandard
 
@@ -19,72 +19,51 @@ rigid_total = int(re.search(r"count=\d+,parts=\d+,triangles=(\d+)", block)[1])
 indices = np.frombuffer(un(re.search(r'indices="([^"]+)"', s)[1]), "<u2").reshape(total, 3).astype(int)
 groups = [(int(p), int(f), int(c)) for p, f, c in re.findall(r"\{part=(\d+),first=(\d+),count=(\d+),", block)]
 
-expected, geometries, models, links = [], [], [], []
+expected, chunks, views, accessors, meshes, nodes = [], [], [], [], [], []
+
+
+def store(array, kind, target, component):
+    offset = sum(len(c) for c in chunks)
+    raw = array.tobytes()
+    chunks.append(raw + b"\0" * (-len(raw) % 4))
+    views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(raw), "target": target})
+    entry = {"bufferView": len(views) - 1, "componentType": component, "count": len(array), "type": kind}
+    if kind == "VEC3":
+        entry["min"], entry["max"] = array.min(0).tolist(), array.max(0).tolist()
+    accessors.append(entry)
+    return len(accessors) - 1
+
+
 for g, (part, first, count) in enumerate(groups):
     tris = indices[total - rigid_total + first:total - rigid_total + first + count] - nv
     used, local = np.unique(tris, return_inverse=True)
     local = local.reshape(-1, 3)
     p = points[used]
     low, high = p.min(0), p.max(0)
-    p = p - (low + high) / 2
-    expected.append((((low + high) / 2).tolist(), (high - low).tolist()))
+    center = (low + high) / 2
+    p = p - center
+    expected.append((center.tolist(), (high - low).tolist()))
     normals = np.zeros_like(p)
     face = np.cross(p[local[:, 1]] - p[local[:, 0]], p[local[:, 2]] - p[local[:, 0]])
     for c in range(3):
         np.add.at(normals, local[:, c], face)
     normals /= np.maximum(np.linalg.norm(normals, axis=1), 1e-9)[:, None]
-    world = p + (low + high) / 2
-    polygon = local.copy()
-    polygon[:, 2] = -polygon[:, 2] - 1
-    numbers = lambda a: ",".join("%.5f" % v for v in a.ravel())
-    geometries.append(f'''Geometry: {1000 + g}, "Geometry::g{g}", "Mesh" {{
-Vertices: *{p.size} {{ a: {numbers(p)} }}
-PolygonVertexIndex: *{polygon.size} {{ a: {",".join(map(str, polygon.ravel()))} }}
-GeometryVersion: 124
-LayerElementNormal: 0 {{
-Version: 101
-Name: ""
-MappingInformationType: "ByPolygonVertex"
-ReferenceInformationType: "Direct"
-Normals: *{local.size * 3} {{ a: {numbers(normals[local.ravel()])} }}
-}}
-Layer: 0 {{
-Version: 100
-LayerElement: {{
-Type: "LayerElementNormal"
-TypedIndex: 0
-}}
-}}
-}}''')
-    at = (low + high) / 2
-    models.append(f'''Model: {2000 + g}, "Model::g{g}", "Mesh" {{
-Version: 232
-Properties70: {{
-P: "Lcl Translation", "Lcl Translation", "", "A",{at[0]:.5f},{at[1]:.5f},{at[2]:.5f}
-}}
-}}''')
-    links.append(f'C: "OO",{2000 + g},0\nC: "OO",{1000 + g},{2000 + g}')
+    position = store(p.astype("<f4"), "VEC3", 34962, 5126)
+    normal = store(normals.astype("<f4"), "VEC3", 34962, 5126)
+    index = store(local.ravel().astype("<u2"), "SCALAR", 34963, 5123)
+    meshes.append({"name": f"g{g}", "primitives": [{"attributes": {"POSITION": position, "NORMAL": normal}, "indices": index}]})
+    nodes.append({"name": f"g{g}", "mesh": g, "translation": center.tolist()})
 
-header = '''; FBX 7.4.0 project file
-FBXHeaderExtension: {
-FBXHeaderVersion: 1003
-FBXVersion: 7400
-}
-GlobalSettings: {
-Version: 1000
-Properties70: {
-P: "UpAxis", "int", "Integer", "",1
-P: "UpAxisSign", "int", "Integer", "",1
-P: "FrontAxis", "int", "Integer", "",2
-P: "FrontAxisSign", "int", "Integer", "",1
-P: "CoordAxis", "int", "Integer", "",0
-P: "CoordAxisSign", "int", "Integer", "",1
-P: "UnitScaleFactor", "double", "Number", "",1
-}
-}
-'''
-with open("tools/upload/v_db.fbx", "w") as f:
-    f.write(header + "Objects: {\n" + "\n".join(geometries + models) + "\n}\nConnections: {\n" + "\n".join(links) + "\n}\n")
-import json
+binary = b"".join(chunks)
+document = json.dumps({
+    "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}],
+    "nodes": nodes, "meshes": meshes, "accessors": accessors, "bufferViews": views,
+    "buffers": [{"byteLength": len(binary)}],
+}).encode()
+document += b" " * (-len(document) % 4)
+with open("tools/upload/v_db.glb", "wb") as f:
+    f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(document) + len(binary)))
+    f.write(struct.pack("<I4s", len(document), b"JSON") + document)
+    f.write(struct.pack("<I4s", len(binary), b"BIN\0") + binary)
 json.dump(expected, open("tools/upload/expected.json", "w"))
 print(len(groups), "meshes")

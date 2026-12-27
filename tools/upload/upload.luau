@@ -34,10 +34,10 @@ local body = table.concat({
 	"",
 	metadata,
 	"--" .. boundary,
-	'Content-Disposition: form-data; name="fileContent"; filename="v_db.fbx"',
-	"Content-Type: model/fbx",
+	'Content-Disposition: form-data; name="fileContent"; filename="v_db.glb"',
+	"Content-Type: model/gltf-binary",
 	"",
-	fs.readFile("tools/upload/v_db.fbx"),
+	fs.readFile("tools/upload/v_db.glb"),
 	"--" .. boundary .. "--",
 	"",
 }, "\r\n")
