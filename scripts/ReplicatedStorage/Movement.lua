@@ -24,6 +24,7 @@ local blocked = 0
 local pose, poseSpeed = 0, 0
 local turn, turnSpeed = 0, 0
 local clock = 0
+local tilt = 0
 local delta = CFrame.identity
 
 local function humanoidAndRoot()
@@ -65,6 +66,9 @@ local function step(dt: number)
 		local stride = 5.2 + 2 * Movement.run -- studs per footstep
 		Movement.phase = (Movement.phase + speed * dt / stride * math.pi) % (2 * math.pi)
 	end
+	local right = Vector3.new(camera.CFrame.RightVector.X, 0, camera.CFrame.RightVector.Z)
+	local sideways = if grounded and right.Magnitude > 0.01 then velocity:Dot(right.Unit) else 0
+	tilt += (MoveMath.strafe(sideways, WALK) - tilt) * (1 - math.exp(-7 * dt))
 	-- slightly loose springs: the gun overshoots a touch, and its rotation trails its position
 	local goal = if running then 1 else 0
 	poseSpeed += ((goal - pose) * 95 - poseSpeed * 15) * dt
@@ -80,7 +84,7 @@ function Movement.apply(dt: number)
 	local x, y, pitch, roll = MoveMath.bob(Movement.phase, Movement.run)
 	local k = Movement.walk * (1 - 0.7 * Aim.amount)
 	local before = camera.CFrame
-	local after = before * CFrame.new(x * k, y * k, 0) * CFrame.Angles(pitch * k, 0, roll * k)
+	local after = before * CFrame.new(x * k, y * k, 0) * CFrame.Angles(pitch * k, 0, roll * k + tilt * (1 - 0.6 * Aim.amount))
 	delta = before:ToObjectSpace(after)
 	camera.CFrame = after
 end

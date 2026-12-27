@@ -27,4 +27,11 @@ function MoveMath.bob(phase: number, run: number): (number, number, number, numb
 		-sway * math.rad(0.55 + 0.75 * run)
 end
 
+MoveMath.StrafeRoll = math.rad(2.5)
+
+-- camera roll for sideways speed (positive is rightward); negative roll tips the view to the right
+function MoveMath.strafe(sideSpeed: number, fullSpeed: number): number
+	return -math.max(-1, math.min(1, sideSpeed / fullSpeed)) * MoveMath.StrafeRoll
+end
+
 return MoveMath
