@@ -1,0 +1,130 @@
+{
+  "asphalt_color.png": {
+    "hash": "512064f72a7538129ce4af2a2078a07c86ca9cb14dff4b2abb1ef285ba8b887b",
+    "id": "115903674636197"
+  },
+  "asphalt_normal.png": {
+    "hash": "0a84bb9714453b163f0dd37411bd74175d18cbe4617481d2ec3353df663bc077",
+    "id": "101968170054305"
+  },
+  "asphalt_roughness.png": {
+    "hash": "5a3b5a6654be37b28b4356df42e71cccb9c4919e77d32403157cfa92696ef99a",
+    "id": "89647545651980"
+  },
+  "brick_color.png": {
+    "hash": "c9acfb741e92aefab8e049007da94409211ec62d8484d4b9fd293f9231af9dcd",
+    "id": "108685899512143"
+  },
+  "brick_normal.png": {
+    "hash": "1971d110d305eae9d40beb6568566c807b5db4271eaac93ca25728ba14065552",
+    "id": "131356487027290"
+  },
+  "brick_roughness.png": {
+    "hash": "2061628a8c2ab30e9aa7a7500edd1d25c4b8d0d56de4a12923e649b8898975e3",
+    "id": "71832202315612"
+  },
+  "cobblestone_color.png": {
+    "hash": "06fdbdee7dd24b5b2361e641b6120c584a21647e292ed94bc5187365ac288aa1",
+    "id": "136867826536404"
+  },
+  "cobblestone_normal.png": {
+    "hash": "734eea93878016b53d9d3ba0b6256f67673695da86e1c8bb1f556d311995a985",
+    "id": "112089807656642"
+  },
+  "cobblestone_roughness.png": {
+    "hash": "bc2df68232cadb28c5f24e152989fa6170b777e712b1729e688df1d8d6540ee2",
+    "id": "70579731552264"
+  },
+  "concrete_color.png": {
+    "hash": "749a758622ae60c756ef24fa1af023f6aca9eb8c53c313c3a866275c5039923f",
+    "id": "80167968924089"
+  },
+  "concrete_normal.png": {
+    "hash": "ccaa1732692320c6e0b3832500f5efb69227512f7ce77a873dc00517543d5e3c",
+    "id": "109245686663272"
+  },
+  "concrete_roughness.png": {
+    "hash": "8414985f2673dcdcfabc8c1675f221e7819a47d8bc6870c5bee201904d21ad89",
+    "id": "111000223469890"
+  },
+  "corrodedmetal_color.png": {
+    "hash": "204b8d2b9bf1a1431858c01ab56dbdfc5c6b23f21ac979e629ea7bab85cccc62",
+    "id": "107814708999067"
+  },
+  "corrodedmetal_metalness.png": {
+    "hash": "83561fd0dd693b63759bcb9554383ac8cfe45523f668abbbae64a974ba3def8a",
+    "id": "106712454334665"
+  },
+  "corrodedmetal_normal.png": {
+    "hash": "42aa7e451ef28d65e3a88203e24ab978872db0adc87b46e62c52edce08f53fe8",
+    "id": "87190397971007"
+  },
+  "corrodedmetal_roughness.png": {
+    "hash": "35a389d71c73b5b3df243167e65275cecabe1840550123ca8134e1ef7e1f4290",
+    "id": "124287023162839"
+  },
+  "ground_color.png": {
+    "hash": "f7a9561e5b37cc005e1c46fe63ee1feaa81c67e6ef7d92abf42680656a8d32a0",
+    "id": "100552882872716"
+  },
+  "ground_normal.png": {
+    "hash": "29955bc1b3d2a2a548f0eafa3a1fe4fb7ea03abaa569e1d98c04fe92c50b2029",
+    "id": "140433031738627"
+  },
+  "ground_roughness.png": {
+    "hash": "e62aa52ce003a2c8e6b06ed75b2a4d59b931b4606f1fa9c9e839976d952485ff",
+    "id": "140471119595735"
+  },
+  "metal_color.png": {
+    "hash": "2c7224519bfd885db194cae74fa043c2335a1d0cee9604748158cbdfe44007e8",
+    "id": "132383309218595"
+  },
+  "metal_metalness.png": {
+    "hash": "ed2595fcf3159455009cb594f8b5c649d891f97d4d24ce107a37daa64ce745ac",
+    "id": "77788551298563"
+  },
+  "metal_normal.png": {
+    "hash": "2283de9825a0d0e00ce1f173a7225d4b36d3b2eb39c3aae00864486e4bef7bb2",
+    "id": "125019840532121"
+  },
+  "metal_roughness.png": {
+    "hash": "084d48fe24edbd2015ebbe6a7b62bfe33d1ddf2337c37d00088c2c96f6dfd5cc",
+    "id": "113161745032259"
+  },
+  "plaster_color.png": {
+    "hash": "f6c0a1705fc187b5f0ad4d0dafcd08b937b78c3264ce45f5449bef5d29f00312",
+    "id": "84185909735466"
+  },
+  "plaster_normal.png": {
+    "hash": "6519439effd41548a7cefba776a1a5756340a9c24bf51c1e8928dd23f4b08e64",
+    "id": "120378794513156"
+  },
+  "plaster_roughness.png": {
+    "hash": "4a94ce6ef4aca55a7da44ec549f6b61f8b5bb2e652442cf948bb155e07b779e8",
+    "id": "133067903936566"
+  },
+  "wood_color.png": {
+    "hash": "28672de6eb268464dfb5f887a85da8801f365975b7b9ed1af238a7b88a0fbfaa",
+    "id": "137488196937294"
+  },
+  "wood_normal.png": {
+    "hash": "99bb370444e0387a7df88d5ac287ae37a73f21adc48368f9c4545a14c7b1d636",
+    "id": "128952502279080"
+  },
+  "wood_roughness.png": {
+    "hash": "d3b4ab252a966fc6a59bb1a7c7f387943b0d9008da246ee5997e98b3c1c95885",
+    "id": "90159152942504"
+  },
+  "woodplanks_color.png": {
+    "hash": "afca209eda45fd6e83bc8d93e070fce70197558ae858740a3b539333fe8c9663",
+    "id": "128185394125193"
+  },
+  "woodplanks_normal.png": {
+    "hash": "2424e42baf23614c2fe7d6e09a7ebd9be0ae95f443d8f8e7d10fb435b232bf20",
+    "id": "92578590293061"
+  },
+  "woodplanks_roughness.png": {
+    "hash": "4a52bf90ba2d452a2cc9f14445e98753f4acd3125c9209ba32daa8c1b0d5d560",
+    "id": "100541984728582"
+  }
+}
