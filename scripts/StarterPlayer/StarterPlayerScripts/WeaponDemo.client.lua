@@ -9,6 +9,7 @@ local Weapons = require(game:GetService("ReplicatedStorage"):WaitForChild("Weapo
 local WeaponFx = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFx"))
 local WeaponFeel = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFeel"))
 local WallLean = require(game:GetService("ReplicatedStorage"):WaitForChild("WallLean"))
+local Movement = require(game:GetService("ReplicatedStorage"):WaitForChild("Movement"))
 
 local names = {}
 for _, name in Weapons.list() do
@@ -51,11 +52,14 @@ local function act(action: string)
 		refresh()
 	elseif weapon and weapon.body and action == "fire" then
 		weapon:Play("FIRE")
+		Movement.suspend(0.4)
 		WeaponFx.fire(weapon)
 		WeaponFeel.fire(weapon)
 	elseif weapon and weapon.body and action == "reload" then
 		if weapon:Play("RELOAD") then
-			WeaponFeel.reload((weapon.last - weapon.first) / weapon.fps)
+			local duration = (weapon.last - weapon.first) / weapon.fps
+			Movement.suspend(duration)
+			WeaponFeel.reload(duration)
 		end
 	end
 end
@@ -109,7 +113,7 @@ end
 
 local turn, shift = spring(), spring()
 local lastLook: CFrame? = nil
-local stride, walk, clock = 0, 0, 0
+local clock = 0
 
 local function sway(dt: number, cf: CFrame): CFrame
 	dt = math.clamp(dt, 1 / 240, 1 / 30)
@@ -122,13 +126,8 @@ local function sway(dt: number, cf: CFrame): CFrame
 	lastLook = cf.Rotation
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local velocity = if root then cf:VectorToObjectSpace(root.AssemblyLinearVelocity) else Vector3.zero
 	local rising = if root then root.AssemblyLinearVelocity.Y else 0
-	local grounded = humanoid ~= nil and humanoid.FloorMaterial ~= Enum.Material.Air
-	local speed = if grounded then Vector2.new(velocity.X, velocity.Z).Magnitude else 0
-	walk += (math.clamp(speed / 16, 0, 1.2) - walk) * (1 - math.exp(-8 * dt))
-	stride += speed * dt * 0.55
 
 	settle(turn, Vector3.new(
 		math.clamp(-pitch * 0.025, -0.09, 0.09),
@@ -141,6 +140,7 @@ local function sway(dt: number, cf: CFrame): CFrame
 		math.clamp(velocity.Z * 0.0006, -0.012, 0.012)
 	), 140, 17, dt)
 
+	local stride, walk = Movement.phase, Movement.walk
 	local bob = Vector3.new(math.sin(stride) * 0.012, -math.abs(math.cos(stride)) * 0.011, 0) * walk
 	local breath = Vector3.new(math.sin(clock * 0.9) * 0.0012, math.sin(clock * 1.8) * 0.0022, 0)
 	local pivot = CFrame.new(0, 0, -0.6) -- rotate about the gun, not the eye
@@ -151,8 +151,9 @@ end
 
 RunService:BindToRenderStep("WeaponDemo", Enum.RenderPriority.Camera.Value + 2, function(dt)
 	WallLean.apply(dt)
+	Movement.apply(dt)
 	if weapon and weapon.body then
-		local cf = WeaponFeel.gun(sway(dt, workspace.CurrentCamera.CFrame))
+		local cf = Movement.gun(WeaponFeel.gun(sway(dt, workspace.CurrentCamera.CFrame)))
 		weapon:Step(dt, WallLean.guard(weapon, cf, dt))
 	end
 end)
