@@ -354,7 +354,7 @@ local function animate(arm, frame: number, following: number, token: any, blend:
 		curl[finger] = { table.unpack(curls, index * 4 - 3, index * 4) }
 	end
 	curl.thumb = { table.unpack(curls, 17, 21) }
-	local elbow = arm.grip.elbow + (hand.Position - arm.grip.hand.Position) * 0.25
+	local elbow = Vector3.new(curls[22], curls[23], curls[24])
 	local points = pose(arm.data, { hand = hand, elbow = elbow, curl = curl }, arm.side)
 	for v = 0, arm.count - 1 do
 		local p = Vector3.new(
