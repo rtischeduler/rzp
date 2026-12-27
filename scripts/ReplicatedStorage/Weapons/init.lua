@@ -203,7 +203,6 @@ local function basis(a: Vector3, b: Vector3, c: Vector3): CFrame
 	return CFrame.fromMatrix(a, x, z:Cross(x), z)
 end
 
--- one anchored MeshPart per rigid piece and material, so Roblox materials stay put while it moves
 local function buildParts(self)
 	local rigid = self.info.rigid
 	if not rigid then
@@ -236,7 +235,6 @@ local function buildParts(self)
 			)
 		end
 
-		-- three widely spread vertices tell how this piece has moved
 		local function farthest(measure): number
 			local best, most = used[1], -1
 			for _, v in used do
@@ -257,7 +255,6 @@ local function buildParts(self)
 			return (p - pa):Cross(axis).Magnitude
 		end)
 
-		-- resizable meshes use up the client memory budget after a few, so keep a fixed-size copy
 		local fixed = assert(AssetService:CreateEditableMeshAsync(Content.fromObject(mesh), { FixedSize = true }), "out of mesh memory")
 		mesh:Destroy()
 		mesh = fixed
