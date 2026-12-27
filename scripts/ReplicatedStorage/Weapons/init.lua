@@ -173,7 +173,7 @@ local function buildMesh(self)
 	local mesh = AssetService:CreateEditableMesh()
 	local vertices = {}
 	local rigid = info.rigid
-	for t = 0, self.triangles - (if rigid and rigid.uploaded then rigid.triangles else 0) - 1 do
+	for t = 0, self.triangles - (if #self.pieces > 0 then rigid.triangles else 0) - 1 do
 		local corner, uv = {}, {}
 		for c = 0, 2 do
 			local i = t * 3 + c
@@ -312,8 +312,15 @@ function Weapons.load(name: string, scale: number?)
 			self.current[v] = position(self, 0, v)
 		end
 		addArms(self)
+		local built, problem = pcall(buildParts, self)
+		if not built then
+			warn("[Weapons] separate parts unavailable: " .. tostring(problem))
+			for _, piece in self.pieces do
+				piece.part:Destroy()
+			end
+			table.clear(self.pieces)
+		end
 		self.body = buildMesh(self)
-		buildParts(self)
 	end)
 	if not ok then
 		warn("[Weapons] " .. name .. ": " .. tostring(problem))
