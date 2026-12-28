@@ -6,6 +6,7 @@ local LENGTH = 48
 local WIDTH = 11
 local TIP = 8
 local CHECK = 0.5
+local SUPPORT_OFFSET = Vector3.new(1.5, -3.5, 0)
 
 local SIDES = { { "right", "Right Arm", 1 }, { "left", "Left Arm", -1 } }
 local KEEP = { "DataModelMesh", "SurfaceAppearance", "Decal" }
@@ -175,7 +176,7 @@ local function place(arm, frame: number, following: number, token: any, blend: n
 	local along = (hand.Position - elbow).Unit
 	local back = (hand.ZVector - along * along:Dot(hand.ZVector)).Unit
 	local middle = hand.Position + along * (TIP - LENGTH / 2)
-	arm.cframe = CFrame.fromMatrix(middle, back * arm.sign, -along)
+	arm.cframe = CFrame.fromMatrix(middle + arm.offset, back * arm.sign, -along)
 end
 
 function Set:Step(origin: CFrame, parent: Instance, frame: number, following: number, token: any, blend: number)
@@ -228,7 +229,13 @@ function Arms.new(name: string, scale: number)
 	for _, side in SIDES do
 		local entry = grip[side[1]]
 		if entry then
-			table.insert(self.arms, { frames = entry.frames, limb = side[2], sign = side[3], surface = surface() })
+			table.insert(self.arms, {
+				frames = entry.frames,
+				limb = side[2],
+				sign = side[3],
+				offset = if side[1] == "left" and grip.right then SUPPORT_OFFSET else Vector3.zero,
+				surface = surface(),
+			})
 		end
 	end
 	return self
