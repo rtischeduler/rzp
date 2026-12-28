@@ -35,13 +35,13 @@ end
 function HealthBar.create(head: BasePart, model: Model)
 	local gui = make("BillboardGui", {
 		Name = "HealthBar", Adornee = head, Size = UDim2.fromScale(5.8, 0.8), StudsOffsetWorldSpace = Vector3.new(0, 1.45, 0),
-		LightInfluence = 0, MaxDistance = 90, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		LightInfluence = 0, MaxDistance = 90, Enabled = false, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	}, model)
 
 	for i = 1, 5 do
 		local grow = i * 0.07
 		local glow = frame(gui, UDim2.fromScale(LEFT - grow * 0.14, TOP - grow),
-			UDim2.fromScale(WIDTH + grow * 0.28, HEIGHT + grow * 2), Color3.fromRGB(255, 30, 24), 0.78 + i * 0.035, 1)
+			UDim2.fromScale(WIDTH + grow * 0.28, HEIGHT + grow * 2), Color3.fromRGB(255, 30, 24), 0.88 + i * 0.022, 1)
 		make("UIGradient", {
 			Transparency = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 0.7),
@@ -87,14 +87,15 @@ function HealthBar.create(head: BasePart, model: Model)
 		end
 	end
 
-	return { gui = gui, fill = fill, trail = trail, faded = faded, shown = 1, lag = 1, wait = 0, gone = 0 }
+	return { gui = gui, fill = fill, trail = trail, faded = faded, shown = 1, lag = 1, wait = 0, gone = 0, done = false }
 end
 
 function HealthBar.update(bar, ratio: number, dt: number)
-	if not bar.gui.Enabled then
+	ratio = math.clamp(ratio, 0, 1)
+	if bar.done or (ratio >= 1 and not bar.gui.Enabled) then
 		return
 	end
-	ratio = math.clamp(ratio, 0, 1)
+	bar.gui.Enabled = true
 	if ratio < bar.shown then
 		bar.wait = HOLD
 	end
@@ -117,6 +118,7 @@ function HealthBar.update(bar, ratio: number, dt: number)
 		end
 		if amount >= 1 then
 			bar.gui.Enabled = false
+			bar.done = true
 		end
 	end
 end
