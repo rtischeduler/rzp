@@ -38,20 +38,6 @@ function HealthBar.create(head: BasePart, model: Model)
 		LightInfluence = 0, MaxDistance = 90, Enabled = false, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	}, model)
 
-	for i = 1, 5 do
-		local grow = i * 0.07
-		local glow = frame(gui, UDim2.fromScale(LEFT - grow * 0.14, TOP - grow),
-			UDim2.fromScale(WIDTH + grow * 0.28, HEIGHT + grow * 2), Color3.fromRGB(255, 30, 24), 0.88 + i * 0.022, 1)
-		make("UIGradient", {
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.7),
-				NumberSequenceKeypoint.new(0.18, 0),
-				NumberSequenceKeypoint.new(0.82, 0),
-				NumberSequenceKeypoint.new(1, 0.7),
-			}),
-		}, glow)
-	end
-
 	make("TextLabel", {
 		Position = UDim2.fromScale(LEFT, TOP + HEIGHT + 0.05), Size = UDim2.fromScale(0.4, 0.24), BackgroundTransparency = 1,
 		Text = "ZOMBIE", TextScaled = true, TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.Gotham,

@@ -6,10 +6,6 @@ local hurt = {}
 assert(G.wound(hurt, "upperArmL", 100), "one rifle round takes an arm")
 assert(not G.wound(hurt, "thighR", 70) and G.wound(hurt, "thighR", 70))
 assert(G.cut(-1, 1) == 0.2 and G.cut(1, 1) == 0.8 and G.cut(0, 1) == 0.5)
-for _, roll in { 0, 0.5, 0.999 } do
-	local d = G.death(function() return roll end, 1)
-	assert(d.time > 0.3 and d.time < 0.5 and d.knock >= 3.5 and d.knock <= 6 and math.abs(d.pitch) > 1.2)
-end
 local points = {}
 for i = 1, 4 do
 	points[i] = { 0, 5, 0, 0, 5, 0 }

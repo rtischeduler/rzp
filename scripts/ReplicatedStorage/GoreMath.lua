@@ -39,27 +39,6 @@ function GoreMath.cut(y: number, half: number): number
 	return math.clamp((y + half) / (half * 2), 0.2, 0.8)
 end
 
--- away: 1 when shot from the front (falls backwards), -1 from behind
-function GoreMath.death(rand: () -> number, away: number)
-	local function range(a: number, b: number): number
-		return a + (b - a) * rand()
-	end
-	local pitch = away * range(1.45, 1.62)
-	if rand() < 0.18 then
-		pitch = -pitch * 0.9 -- crumples into the shot
-	end
-	return {
-		pitch = -pitch,
-		roll = range(-0.45, 0.45),
-		spin = range(-0.7, 0.7),
-		time = range(0.32, 0.48),
-		buckle = range(0.55, 1),
-		knock = range(3.5, 6),
-		drift = range(-0.3, 0.3),
-		arms = { range(0.3, 1.1), range(-0.9, 0.5), range(-0.5, 0.5), range(0.3, 1.1), range(-0.9, 0.5), range(-0.5, 0.5) },
-	}
-end
-
 -- point j of `sides` around a box cross-section, with a vertex exactly on every corner
 function GoreMath.box(j: number, sides: number, hx: number, hz: number): (number, number)
 	local alongZ = math.max(1, math.floor(sides / 2 * hz / (hx + hz) + 0.5))
