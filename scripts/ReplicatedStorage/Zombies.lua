@@ -8,6 +8,7 @@ local WeaponFx = require(ReplicatedStorage:WaitForChild("WeaponFx"))
 local Gore = require(ReplicatedStorage:WaitForChild("Gore"))
 local GoreMath = require(ReplicatedStorage:WaitForChild("GoreMath"))
 local Anim = require(ReplicatedStorage:WaitForChild("ZombieAnim"))
+local HealthBar = require(ReplicatedStorage:WaitForChild("ZombieHealthBar"))
 
 local COUNT = 5
 local HEALTH = 150
@@ -410,6 +411,11 @@ local function spawnZombie(at: Vector3, toward: Vector3)
 	for _, foot in z.feet do
 		foot.at = neutral(z, foot.side)
 	end
+	for _, piece in pieces do
+		if piece.bone == "head" then
+			z.bar = HealthBar.create(piece.part, model)
+		end
+	end
 	table.insert(list, z)
 	pose(z, 1)
 	model.Parent = folder
@@ -611,6 +617,8 @@ local function update(dt: number)
 		if not z.dead then
 			feet(z, dt, travelled)
 		end
+
+		HealthBar.update(z.bar, z.humanoid.Health / HEALTH, dt)
 
 		if z.dead and z.dead > 6 then
 			local fade = (z.dead - 6) / 1.5
