@@ -36,7 +36,7 @@ function Aim.suspend(seconds: number)
 end
 
 function Aim.wanted(): boolean
-	return (held or toggled) and os.clock() >= blocked
+	return not Aim.disabled and (held or toggled) and os.clock() >= blocked
 end
 
 function Aim.update(dt: number, weapon)

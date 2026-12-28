@@ -19,6 +19,7 @@ Weapons.Fps = { FIRE = 11, RELOAD = 9, TAKE_OUT = 8, PUT_OUT = 8 } -- animation 
 Weapons.DefaultFps = 8
 Weapons.Blend = 0.14 -- seconds to ease from the old pose into a new animation
 Weapons.Fetches = 8
+Weapons.ModelScale = { v_snuff_right = 3, v_snuff_left = 3 }
 
 local function unpack64(text: string): buffer
 	return EncodingService:DecompressBuffer(
@@ -159,7 +160,7 @@ local function addArms(self)
 	if not grip then
 		return
 	end
-	local ok, result = pcall(Arms.new, self.name, self.scale)
+	local ok, result = pcall(Arms.new, self.name, self.scale, Weapons.Scale)
 	if ok then
 		self.arms = result
 		hideHands(self, grip.hideBelow, grip.handsTop)
@@ -413,7 +414,15 @@ function Weapons.load(name: string, scale: number?)
 		warn("[Weapons] unknown weapon " .. name)
 		return nil
 	end
-	local self = setmetatable({ info = require(module), name = name, scale = scale or Weapons.Scale }, Weapons)
+	local info = require(module)
+	if not next(info.anims) and string.find(name, "_left$") then
+		local right = data:FindFirstChild((string.gsub(name, "_left$", "_right")))
+		if right then
+			info.anims = require(right).anims
+		end
+	end
+	local size = (scale or Weapons.Scale) * (Weapons.ModelScale[name] or 1)
+	local self = setmetatable({ info = info, name = name, scale = size }, Weapons)
 	self.frame, self.first, self.last, self.fps, self.loop = 0, 0, 0, 20, false
 	self.images, self.skins, self.skin, self.current = {}, {}, 1, {}
 	self.pieces, self.covered = {}, {}

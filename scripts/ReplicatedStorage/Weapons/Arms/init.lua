@@ -121,7 +121,7 @@ local function build(self, character: Model)
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	humanoid.Parent = model
-	local size = Vector3.new(WIDTH, LENGTH, WIDTH) * self.scale
+	local size = Vector3.new(WIDTH, LENGTH, WIDTH) * self.girth
 	for _, arm in self.arms do
 		local limb = character:FindFirstChild(arm.limb)
 		if limb and limb:IsA("BasePart") then
@@ -158,7 +158,7 @@ local function refresh(self)
 	build(self, character)
 end
 
-local function place(arm, frame: number, following: number, token: any, blend: number)
+local function place(arm, frame: number, following: number, token: any, blend: number, ratio: number)
 	local frames = arm.frames
 	local i = math.floor(frame)
 	local a = frames[math.clamp(i + 1, 1, #frames)]
@@ -175,14 +175,14 @@ local function place(arm, frame: number, following: number, token: any, blend: n
 	arm.lastHand, arm.lastElbow = hand, elbow
 	local along = (hand.Position - elbow).Unit
 	local back = (hand.ZVector - along * along:Dot(hand.ZVector)).Unit
-	local middle = hand.Position + along * (TIP - LENGTH / 2)
-	arm.cframe = CFrame.fromMatrix(middle + arm.offset, back * arm.sign, -along)
+	local middle = hand.Position + along * ((TIP - LENGTH / 2) * ratio)
+	arm.cframe = CFrame.fromMatrix(middle + arm.offset * ratio, back * arm.sign, -along)
 end
 
 function Set:Step(origin: CFrame, parent: Instance, frame: number, following: number, token: any, blend: number)
 	refresh(self)
 	for _, arm in self.arms do
-		place(arm, frame, following, token, blend)
+		place(arm, frame, following, token, blend, self.girth / self.scale)
 		if arm.part then
 			arm.part.CFrame = origin * (arm.cframe.Rotation + arm.cframe.Position * self.scale)
 		end
@@ -194,7 +194,7 @@ end
 
 function Set:Surfaces(): { any }
 	local list = {}
-	local half = Vector3.new(WIDTH, LENGTH, WIDTH) / 2
+	local half = Vector3.new(WIDTH, LENGTH, WIDTH) / 2 * (self.girth / self.scale)
 	for _, arm in self.arms do
 		if arm.part and arm.cframe then
 			for v = 0, 7 do
@@ -220,12 +220,12 @@ function Arms.grip(name: string)
 	return module and require(module)
 end
 
-function Arms.new(name: string, scale: number)
+function Arms.new(name: string, scale: number, girth: number?)
 	local grip = Arms.grip(name)
 	if not grip then
 		return nil
 	end
-	local self = setmetatable({ arms = {}, scale = scale, nextCheck = 0 }, Set)
+	local self = setmetatable({ arms = {}, scale = scale, girth = girth or scale, nextCheck = 0 }, Set)
 	for _, side in SIDES do
 		local entry = grip[side[1]]
 		if entry then

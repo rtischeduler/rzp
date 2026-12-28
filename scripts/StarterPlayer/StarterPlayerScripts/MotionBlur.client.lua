@@ -163,8 +163,13 @@ local function present(dt: number)
 		end
 	end
 	local weapon = Weapons.active
-	local drawn = weapon ~= nil and weapon:Blur(out, w, h, tanX, tanY, dt, Config.BlurExposure,
-		Config.BlurMaxLength * 2, math.min(Config.BlurOpacity * 1.6, 1), worldReady)
+	local drawn = false
+	for _, held in if weapon then { weapon.partner, weapon } else {} do
+		if held.body and held:Blur(out, w, h, tanX, tanY, dt, Config.BlurExposure,
+			Config.BlurMaxLength * 2, math.min(Config.BlurOpacity * 1.6, 1), worldReady) then
+			drawn = true
+		end
+	end
 	local plane = planes[1]
 	if worldReady or drawn then
 		plane.image:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), out)

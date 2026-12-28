@@ -63,8 +63,8 @@ local GUNS = {
 	v_trench = gun("shell", 14, -5.6, -5, { delay = 0.2 }),
 	v_db = gun("shell", 13, -6, -4.5, { reload = 2 }),
 	v_sawnoff = gun("shell", 13, -5.9, -5, { reload = 2 }),
-	v_snuff_right = gun("shell", 5, -2.8, -3, { reload = 2 }),
-	v_snuff_left = gun("shell", 5, 2.8, -3, { reload = 2 }),
+	v_snuff_right = gun("shell", 5, -2, -3, { reload = 2 }),
+	v_snuff_left = gun("shell", 5, 3.5, -3, { reload = 2 }),
 }
 
 local folder = workspace:FindFirstChild("WeaponFx") or Instance.new("Folder")

@@ -1,4 +1,5 @@
 -- Test viewer, shown on join in locked first person. Touch buttons, or Q/E change, hold to fire (mouse, F, R2), R reload, V hide
+-- Dual wields: left click or L2 fires the left gun, right click or R2 the right one
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -16,16 +17,32 @@ local FireControl = require(game:GetService("ReplicatedStorage"):WaitForChild("F
 
 local names = {}
 for _, name in Weapons.list() do
-	if name:sub(1, 2) == "v_" then
+	if name:sub(1, 2) == "v_" and not name:find("_left$") then
 		table.insert(names, name)
 	end
 end
 
 local index = table.find(names, "v_colt") or 1
 local weapon, shown, loading = nil, true, false
-local trigger = FireControl.new()
-local held = {} -- every mouse button, key or finger currently on the trigger
+local triggers = { right = FireControl.new(), left = FireControl.new() }
+local held = {}
 local reloadUntil = 0
+local fireButton: TextButton, leftButton: TextButton
+
+local function other(name: string): string?
+	local left, found = string.gsub(name, "_right$", "_left")
+	return if found > 0 then left else nil
+end
+
+local function dual(): boolean
+	return weapon ~= nil and weapon.partner ~= nil
+end
+
+local function label()
+	Aim.disabled = dual()
+	fireButton.Text = if dual() then "Fire R" else "Fire"
+	leftButton.Visible = dual()
+end
 
 local function refresh()
 	if loading then
@@ -35,17 +52,28 @@ local function refresh()
 	repeat
 		local wanted = if shown then names[index] else nil
 		if weapon and weapon.name ~= wanted then
+			if weapon.partner then
+				weapon.partner:Destroy()
+			end
 			weapon:Destroy()
 			weapon = nil
+			label()
 			WeaponFeel.reset()
-			FireControl.cancel(trigger, 0)
+			FireControl.cancel(triggers.right, 0)
+			FireControl.cancel(triggers.left, 0)
 			reloadUntil = 0
 		end
 		if wanted and not weapon then
-			weapon = Weapons.load(wanted)
-			if not weapon then
+			local loaded = Weapons.load(wanted)
+			if not loaded then
 				break
 			end
+			local second = other(wanted)
+			if second then
+				loaded.partner = Weapons.load(second)
+			end
+			weapon = loaded
+			label()
 		end
 	until (if shown then names[index] else nil) == (weapon and weapon.name)
 	loading = false
@@ -65,33 +93,56 @@ local function act(action: string)
 			Aim.suspend(duration)
 			WeaponFeel.reload(duration)
 			WeaponFx.reload(weapon, duration)
-			FireControl.cancel(trigger)
+			if weapon.partner then
+				weapon.partner:Play("RELOAD")
+				WeaponFx.reload(weapon.partner, duration)
+			end
+			FireControl.cancel(triggers.right)
+			FireControl.cancel(triggers.left)
 			reloadUntil = os.clock() + duration
 		end
 	end
 end
 
-local function shoot(dt: number)
+local function holding(side: string): boolean
+	for _, value in held do
+		if value == side then
+			return true
+		end
+	end
+	return false
+end
+
+local function shootHand(gun, side: string, dt: number)
 	local now = os.clock()
-	local ready = weapon ~= nil and weapon.body ~= nil and shown and now >= reloadUntil
-	if not ready then
+	if not (gun and gun.body and shown and now >= reloadUntil) then
 		return
 	end
-	if not FireControl.step(trigger, weapon.name, next(held) ~= nil, now, dt) then
+	local name = string.gsub(gun.name, "_left$", "_right")
+	if not FireControl.step(triggers[side], name, holding(side), now, dt) then
 		return
 	end
-	local delay = FireControl.delay(weapon.name)
-	local anims = weapon.info.anims
+	local delay = FireControl.delay(name)
+	local anims = gun.info.anims
 	local frames = (anims.FIRE_END or 0) - (anims.FIRE_START or 0)
-	if weapon:Play("FIRE", nil, math.max(Weapons.Fps.FIRE, frames / delay)) and delay < Weapons.Blend then
-		weapon.from = nil -- no easing on fast guns, or the next shot interrupts it
+	if gun:Play("FIRE", nil, math.max(Weapons.Fps.FIRE, frames / delay)) and delay < Weapons.Blend then
+		gun.from = nil -- no easing on fast guns, or the next shot interrupts it
 	end
 	Movement.suspend(0.4)
-	local struck = WeaponFx.fire(weapon)
+	local struck = WeaponFx.fire(gun)
 	if struck ~= nil then
 		Hud.shot(struck)
 	end
-	WeaponFeel.fire(weapon)
+	WeaponFeel.fire(gun)
+end
+
+local function shoot(dt: number)
+	if weapon then
+		shootHand(weapon, "right", dt)
+		if weapon.partner then
+			shootHand(weapon.partner, "left", dt)
+		end
+	end
 end
 
 local function source(input: InputObject): any
@@ -101,29 +152,42 @@ local function source(input: InputObject): any
 	return if input.KeyCode ~= Enum.KeyCode.Unknown then input.KeyCode else input.UserInputType
 end
 
-local function press(input: InputObject)
-	held[source(input)] = true
+local function press(input: InputObject, side: string)
+	held[source(input)] = side
 	shoot(0) -- at once, so a tap shorter than a frame still fires
+end
+
+local function sideFor(input: InputObject): string?
+	if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.ButtonR2 then
+		return "right"
+	elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+		return if dual() then "left" else "right"
+	elseif dual() and input.UserInputType == Enum.UserInputType.MouseButton2 then
+		return "right"
+	elseif dual() and input.KeyCode == Enum.KeyCode.ButtonL2 then
+		return "left"
+	end
+	return nil
 end
 
 local KEYS = {
 	[Enum.KeyCode.V] = "toggle", [Enum.KeyCode.Q] = "previous", [Enum.KeyCode.E] = "next",
-	[Enum.KeyCode.F] = "fire", [Enum.KeyCode.ButtonR2] = "fire", [Enum.KeyCode.R] = "reload",
+	[Enum.KeyCode.R] = "reload",
 }
 UserInputService.InputBegan:Connect(function(input, processed)
-	local action = if input.UserInputType == Enum.UserInputType.MouseButton1 then "fire" else KEYS[input.KeyCode]
-	if action and not processed then
-		if action == "fire" then
-			press(input)
-		else
-			act(action)
-		end
+	local side = sideFor(input)
+	if side and (not processed or input.KeyCode == Enum.KeyCode.ButtonL2) then
+		press(input, side)
+	elseif KEYS[input.KeyCode] and not processed then
+		act(KEYS[input.KeyCode])
 	end
 end)
 UserInputService.InputEnded:Connect(function(input)
 	held[source(input)] = nil -- also releases a finger that slid off the Fire button
-	if next(held) == nil then
-		trigger.latched = false
+	for side, trigger in triggers do
+		if not holding(side) then
+			trigger.latched = false
+		end
 	end
 end)
 UserInputService.WindowFocusReleased:Connect(function()
@@ -134,7 +198,7 @@ end)
 local gui = Instance.new("ScreenGui")
 gui.Name = "WeaponButtons"
 gui.ResetOnSpawn = false
-for i, button in { { "<", "previous" }, { ">", "next" }, { "Reload", "reload" }, { "Fire", "fire" } } do
+for i, button in { { "<", "previous" }, { ">", "next" }, { "Reload", "reload" }, { "Fire", "fire" }, { "Fire L", "fireleft" } } do
 	local b = Instance.new("TextButton")
 	b.Name = button[2]
 	b.Text = button[1]
@@ -145,13 +209,20 @@ for i, button in { { "<", "previous" }, { ">", "next" }, { "Reload", "reload" },
 	b.BackgroundTransparency = 0.5
 	b.Size = UDim2.fromOffset(64, 44)
 	b.AnchorPoint = Vector2.new(1, 0.5)
-	b.Position = UDim2.new(1, if i % 2 == 1 then -88 else -16, 0.3, if i <= 2 then 0 else 52)
+	b.Position = UDim2.new(1, if i % 2 == 1 then -88 else -16, 0.3, (i - 1) // 2 * 52)
 	Instance.new("UICorner").Parent = b
-	if button[2] == "fire" then
+	if button[2] == "fire" or button[2] == "fireleft" then
+		local side = if button[2] == "fire" then "right" else "left"
+		if side == "right" then
+			fireButton = b
+		else
+			leftButton = b
+			b.Visible = false
+		end
 		b.InputBegan:Connect(function(input)
 			local kind = input.UserInputType
 			if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then
-				press(input)
+				press(input, side)
 			end
 		end)
 	else
@@ -217,14 +288,18 @@ end
 
 RunService:BindToRenderStep("WeaponDemo", Enum.RenderPriority.Camera.Value + 2, function(dt)
 	WallLean.apply(dt)
-	Aim.update(dt, if weapon and weapon.body then weapon else nil)
+	Aim.update(dt, if weapon and weapon.body and not dual() then weapon else nil)
 	Movement.apply(dt)
 	Hud.update(shown and weapon ~= nil and weapon.body ~= nil, Aim.amount)
 	if weapon and weapon.body then
 		local eye = workspace.CurrentCamera.CFrame
 		local swayed = sway(dt, eye):Lerp(eye, 0.8 * Aim.amount) -- steadier while aiming
 		local cf = Aim.gun(Movement.gun(WeaponFeel.gun(swayed)))
-		weapon:Step(dt, WallLean.gun(cf))
+		local placed = WallLean.gun(cf)
+		if weapon.partner then
+			weapon.partner:Step(dt, placed)
+		end
+		weapon:Step(dt, placed)
 		shoot(dt)
 	end
 end)
