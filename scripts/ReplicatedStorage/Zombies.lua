@@ -9,13 +9,13 @@ local WeaponFx = require(ReplicatedStorage:WaitForChild("WeaponFx"))
 local COUNT = 5
 local HEALTH = 150
 local BODY = 1.25
-local HIP = 2.72
-local ANKLE = 0.3
-local LEG = 1.3
+local HIP = 2
+local LEG = 2
+local ARM = 1.5
 local GAITS = {
-	{ speed = 4.2, stride = 3.0, swing = 0.36, lean = 0.2, lift = 0.35 },
-	{ speed = 5.2, stride = 3.4, swing = 0.38, lean = 0.24, lift = 0.4 },
-	{ speed = 9, stride = 5.6, swing = 0.52, lean = 0.36, lift = 0.75 },
+	{ speed = 4.2, stride = 2.4, swing = 0.4, lean = 0.2, lift = 0.35 },
+	{ speed = 5.2, stride = 2.8, swing = 0.4, lean = 0.24, lift = 0.4 },
+	{ speed = 9, stride = 4.2, swing = 0.52, lean = 0.36, lift = 0.6 },
 }
 local DAMAGE = { v_357 = 90, v_kar = 100, v_karscope = 100, v_spring = 110, v_ptrs = 250, v_m1 = 70, v_gewehr = 70 }
 local SHOTGUN = 180
@@ -175,12 +175,12 @@ end
 
 local function neutral(z, side: number): Vector3
 	local body = CFrame.new(z.position) * CFrame.Angles(0, z.yaw, 0)
-	local spot = body:PointToWorldSpace(v(side * 0.48, 0, if side > 0 then 0.2 else -0.15))
+	local spot = body:PointToWorldSpace(v(side * 0.5, 0, if side > 0 then 0.2 else -0.15))
 	local blocked = workspace:Spherecast(z.position + UP * 1.4, 0.3, spot - z.position, params)
 	if blocked then
 		spot = z.position + flat(spot - z.position) * 0.3
 	end
-	return v(spot.X, (floorAt(spot, 2.5) or z.position.Y) + ANKLE, spot.Z)
+	return v(spot.X, floorAt(spot, 2.5) or z.position.Y, spot.Z)
 end
 
 local function feet(z, dt: number, velocity: Vector3)
@@ -204,7 +204,7 @@ local function feet(z, dt: number, velocity: Vector3)
 			local target = neutral(z, foot.side) + ahead * (if foot.side > 0 then 0.75 else 1)
 			local ground = floorAt(target, 2.5)
 			if ground then
-				target = v(target.X, ground + ANKLE, target.Z)
+				target = v(target.X, ground, target.Z)
 			end
 			local drag = if foot.side > 0 then 0.3 else 1
 			foot.at = foot.from:Lerp(target, k * k * (3 - 2 * k)) + UP * math.sin(k * math.pi) * gait.lift * drag
@@ -213,36 +213,34 @@ local function feet(z, dt: number, velocity: Vector3)
 				foot.from = nil
 				local ground = floorAt(foot.at, 1.5)
 				if ground then
-					foot.at = v(foot.at.X, ground + ANKLE, foot.at.Z)
+					foot.at = v(foot.at.X, ground, foot.at.Z)
 				end
 			end
-			if flat(foot.at - z.position).Magnitude > 2.6 then
+			if flat(foot.at - z.position).Magnitude > 1.6 then
 				foot.at = foot.at:Lerp(neutral(z, foot.side), 1 - math.exp(-dt * 12))
 			end
 		end
 	end
 end
 
-local function armPose(z, side: number): (Vector3, Vector3, Vector3)
-	local wave = math.sin(z.phase * math.pi * 2 + side)
+local function armPose(z, side: number): Vector3
+	local wave = math.sin(z.phase * math.pi * 2 + side * math.pi / 2)
 	if z.attack then
 		local t = z.attack
 		if side ~= z.swipe then
-			return v(side * 0.25, -0.3, -0.9), v(0, 0.15, -1), v(0, -0.3, -1)
+			return v(side * 0.1, -0.15, -1)
 		elseif t < 0.45 then
-			return v(side * 0.75, 0.55, -0.15), v(side * 0.1, 0.8, -0.55), v(0, 0.3, -1)
+			return v(side * 0.45, 0.9, -0.35)
 		elseif t < 0.75 then
-			return v(-side * 0.25, -0.15, -1), v(-side * 0.55, -0.45, -0.7), v(-side * 0.3, -0.8, -0.5)
+			return v(-side * 0.45, -0.45, -0.8)
 		end
-		return v(side * 0.1, -0.8, -0.6), v(-side * 0.2, -0.6, -0.75), v(0, -0.8, -0.5)
+		return v(-side * 0.1, -0.7, -0.7)
 	end
 	if z.gait.speed > 8 then
-		return v(side * 0.25, -0.65, wave * 0.75), v(0, -0.15 + wave * 0.25, -1), v(0, -0.4, -1)
+		return v(side * 0.12, -0.6, side * math.sin(z.phase * math.pi * 2) * 0.9 - 0.2)
 	end
-	if side == z.reach then
-		return v(side * 0.18, -0.3 + wave * 0.06, -0.92), v(-side * 0.08, -0.02 + wave * 0.08, -1), v(0, -0.6, -0.8)
-	end
-	return v(side * 0.22, -1, wave * 0.22 - 0.08), v(side * 0.04, -1, wave * 0.3 - 0.35), v(0, -1, -0.15)
+	local droop = if side == z.reach then 0 else -0.22
+	return v(side * 0.04 + wave * 0.04, droop - 0.04 + wave * 0.1, -1)
 end
 
 local function pose(z, dt: number)
@@ -255,92 +253,75 @@ local function pose(z, dt: number)
 	local moving = math.clamp(z.pace / z.gait.speed, 0, 1)
 	local twist, lean, roll = z.twist.x, z.lean.x, z.roll.x
 	local hipYaw = math.sin(cycle) * 0.1 * moving
-	local bob = -math.abs(math.cos(cycle)) * 0.14 * moving - math.abs(z.sag.x) * 0.6
-	local limp = math.max(math.sin(cycle + math.pi), 0) * 0.12 * moving
+	local limp = math.max(math.sin(cycle + math.pi), 0) * 0.08 * moving
 	local breathe = math.sin(os.clock() * 2.1 + z.seed) * 0.03
 	local forward = z.gait.lean * (0.4 + 0.6 * moving) + breathe + lean
 	if z.attack then
 		forward += if z.attack < 0.45 then -0.12 elseif z.attack < 0.85 then 0.38 else 0.08
 	end
-	local sway = math.sin(cycle) * 0.16 * moving
-	local height = HIP + bob - limp
+	local sway = math.sin(cycle) * 0.12 * moving
+	local stretch = 0
+	for i, foot in z.feet do
+		if not foot.from then
+			local hip = body:PointToWorldSpace(v(foot.side * 0.5, 0, 0))
+			stretch = math.max(stretch, flat(foot.at - hip).Magnitude)
+		end
+	end
+	local height = math.sqrt(math.max(HIP * HIP - stretch * stretch, 2.6)) - limp - math.abs(z.sag.x) * 0.5
 	if dead then
 		forward = forward * (1 - fall) + z.fall * 1.56 * fall
-		height = height * (1 - fall) + 0.72 * fall
+		height = height * (1 - fall) + 0.55 * fall
 		roll = roll * (1 - fall) + z.fallRoll * fall
 	end
 
 	local ground = floorAt(z.position, 2.5) or z.position.Y
 	local pelvis = body:PointToWorldSpace(v(sway, height, 0))
-	pelvis = v(pelvis.X, math.max(pelvis.Y, ground + 0.72), pelvis.Z)
+	pelvis = v(pelvis.X, math.max(pelvis.Y, ground + 0.55), pelvis.Z)
 	local hips = turn * CFrame.Angles(-forward * 0.5, twist * 0.35 + hipYaw, roll * 0.5)
 	local torso = turn * CFrame.Angles(-forward, twist - hipYaw, roll + math.sin(cycle) * 0.06 * moving)
 
-	local mid, spine = solve(z, pelvis, hips.UpVector, 0.65, 0.6)
-	local neck, upper = solve(z, mid, torso.UpVector, 1.15, 0.55)
-	local hipFrame = basis(pelvis, spine, hips.LookVector)
-	local chestFrame = basis(mid, upper, torso.LookVector)
+	local neck, upper = solve(z, pelvis, torso.UpVector, 2, 0.55)
+	local chestFrame = basis(pelvis, upper, torso.LookVector)
 
 	local loll = math.sin(os.clock() * 1.3 + z.seed) * 0.12
 	local look = turn * CFrame.Angles(-forward * 0.35 - z.nod.x, twist * 0.45 + z.turnHead.x, roll + z.tilt + loll)
 	local headUp = if dead then upper:Lerp(look.UpVector, 1 - fall) else look.UpVector
-	local _, crown = solve(z, neck, headUp, 0.9, 0.46)
+	local _, crown = solve(z, neck, headUp, 0.65, 0.55)
 	local headFrame = basis(neck, crown, if dead then chestFrame.LookVector else look.LookVector)
 
 	local frames = z.frames
-	frames.abdomen, frames.chest, frames.head = hipFrame, chestFrame, headFrame
+	frames.chest, frames.head = chestFrame, headFrame
 
 	local blend = 1 - math.exp(-dt * (if z.attack then 18 else 9))
+	local mid = pelvis + upper * 1.5
 	for _, side in { -1, 1 } do
 		local tag = if side < 0 then "L" else "R"
-		local joint = mid + upper * 0.8 + chestFrame.RightVector * side * 0.78
-		local shoulder = solve(z, mid, joint - mid, (joint - mid).Magnitude, 0.3)
-		local a, b, c = armPose(z, side)
+		local joint = mid + chestFrame.RightVector * side * 1.5
+		local shoulder = solve(z, mid, joint - mid, (joint - mid).Magnitude, 0.45)
+		local wanted = armPose(z, side)
 		if dead then
-			a, b, c = a:Lerp(v(side * 0.9, -0.45, 0.1), fall), b:Lerp(v(side * 0.5, -0.8, -0.2), fall), v(side * 0.2, -1, -0.2)
+			wanted = wanted:Lerp(v(side * 0.8, -0.5, 0), fall)
 		end
-		local smooth = z.arms[side]
-		smooth[1] = smooth[1]:Lerp(a, blend)
-		smooth[2] = smooth[2]:Lerp(b, blend)
-		smooth[3] = smooth[3]:Lerp(c, blend)
+		z.arms[side] = z.arms[side]:Lerp(wanted, blend)
 		local flinch = v(0, z.flinch[side].x * 0.6, z.flinch[side].x)
-		local elbow, along = solve(z, shoulder, chestFrame.Rotation:VectorToWorldSpace(smooth[1] + flinch), 1.05, 0.26)
-		local wrist, fore = solve(z, elbow, chestFrame.Rotation:VectorToWorldSpace(smooth[2] + flinch * 0.5), 1.0, 0.21)
-		local _, palm = solve(z, wrist, chestFrame.Rotation:VectorToWorldSpace(smooth[3]), 0.5, 0.18)
+		local _, along = solve(z, shoulder, chestFrame.Rotation:VectorToWorldSpace(z.arms[side] + flinch), ARM - 0.45, 0.45)
 		frames["upperArm" .. tag] = basis(shoulder, along, chestFrame.UpVector)
-		frames["foreArm" .. tag] = basis(elbow, fore, chestFrame.UpVector)
-		frames["hand" .. tag] = basis(wrist, palm, chestFrame.UpVector)
 	end
 
+	local right = hips.RightVector
 	for i, foot in z.feet do
 		local side = foot.side
 		local tag = if i == 1 then "L" else "R"
-		local hip = pelvis + hipFrame.RightVector * side * 0.36
-		local target = foot.at
-		local d = target - hip
-		local reach = math.clamp(d.Magnitude, 0.6, LEG * 2 - 0.02)
+		local hip = pelvis + right * side * 0.5
+		local d = foot.at - hip
+		local reach = math.clamp(d.Magnitude, 1.45, LEG)
 		local line = if d.Magnitude > 1e-3 then d.Unit else -UP
-		local pole = turn:VectorToWorldSpace(v(side * 0.12, 0, -1))
-		pole -= line * pole:Dot(line)
-		pole = if pole.Magnitude > 1e-3 then pole.Unit else turn.LookVector
-		local cos = reach / (LEG * 2)
-		local bent = line * cos + pole * math.sqrt(1 - cos * cos)
-		local shinWanted = hip + line * reach - (hip + bent * LEG)
 		if dead then
-			local sprawl = turn:VectorToWorldSpace(v(side * 0.25, -0.2, z.fall))
-			bent = bent:Lerp(sprawl, fall)
-			shinWanted = shinWanted.Unit:Lerp(sprawl, fall)
+			line = line:Lerp(turn:VectorToWorldSpace(v(side * 0.25, -0.1, z.fall)).Unit, fall).Unit
+			reach = LEG
 		end
-		local knee, thigh = solve(z, hip, bent, LEG, 0.31)
-		local ankle, shin = solve(z, knee, if dead then shinWanted else target - knee, LEG, 0.24)
-		local toes = turn:VectorToWorldSpace(v(side * 0.18, -0.12, -1))
-		if dead then
-			toes = toes:Lerp(UP * -z.fall + turn.RightVector * side * 0.5, fall)
-		end
-		local _, point = solve(z, ankle, toes, 0.55, 0.18)
-		frames["thigh" .. tag] = basis(hip, thigh, turn.LookVector)
-		frames["shin" .. tag] = basis(knee, shin, turn.LookVector)
-		frames["foot" .. tag] = basis(ankle, point, UP)
+		local _, leg = solve(z, hip, line, reach - 0.45, 0.45)
+		frames["thigh" .. tag] = basis(hip + leg * (reach - LEG), leg, turn.LookVector)
 	end
 
 	z.axis = pelvis
@@ -393,7 +374,7 @@ local function spawnZombie(at: Vector3, toward: Vector3)
 		reach = side, swipe = side, tilt = random:NextNumber(-0.18, 0.18),
 		twist = spring(), lean = spring(), roll = spring(), sag = spring(), nod = spring(), turnHead = spring(),
 		flinch = { [-1] = spring(), [1] = spring() },
-		arms = { [-1] = { -UP, -UP, -UP }, [1] = { -UP, -UP, -UP } },
+		arms = { [-1] = -UP, [1] = -UP },
 		push = Vector3.zero, blocks = {}, repath = 0, cooldown = 0, axis = at + UP * HIP,
 	}
 	z.feet = { { side = -1, at = Vector3.zero }, { side = 1, at = Vector3.zero } }
@@ -572,12 +553,8 @@ function Zombies.start()
 	folder.Name = "Zombies"
 	folder.Parent = workspace
 	WeaponFx.onFlesh = Zombies.hit
-	task.spawn(function()
-		if Model.load() then
-			waiting = os.clock() + 1
-			RunService:BindToRenderStep("Zombies", Enum.RenderPriority.Camera.Value - 1, update)
-		end
-	end)
+	waiting = os.clock() + 1
+	RunService:BindToRenderStep("Zombies", Enum.RenderPriority.Camera.Value - 1, update)
 end
 
 return Zombies
