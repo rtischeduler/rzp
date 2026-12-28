@@ -12860,6 +12860,8 @@ local RunService = game:GetService("RunService")
 local Aim = require(game:GetService("ReplicatedStorage"):WaitForChild("Aim"))
 local Casings = require(game:GetService("ReplicatedStorage"):WaitForChild("Casings"))
 
+local GoreMath = require(game:GetService("ReplicatedStorage"):WaitForChild("GoreMath"))
+
 local WeaponFx = {}
 
 local MAX_HOLES = 64
@@ -13257,7 +13259,7 @@ local function impact(hit: RaycastResult, direction: Vector3, scale: number)
 	end
 end
 
-local function cast(origin: Vector3, direction: Vector3): RaycastResult?
+local function cast(origin: Vector3, direction: Vector3, passed: { Instance }?): RaycastResult?
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local ignore = { folder, workspace.CurrentCamera }
@@ -13265,10 +13267,14 @@ local function cast(origin: Vector3, direction: Vector3): RaycastResult?
 	if character then
 		table.insert(ignore, character)
 	end
+	if passed then
+		table.move(passed, 1, #passed, #ignore + 1, ignore)
+	end
 	params.FilterDescendantsInstances = ignore
 	for _ = 1, 8 do
 		local hit = workspace:Raycast(origin, direction * RANGE, params)
-		if not hit or hit.Instance:IsA("Terrain") or hit.Instance.Transparency < 0.98 then
+		if not hit or hit.Instance:IsA("Terrain") or hit.Instance.Transparency < 0.98
+			or hit.Instance:GetAttribute("Bone") then
 			return hit
 		end
 		params:AddToFilter(hit.Instance)
@@ -13411,17 +13417,25 @@ function WeaponFx.fire(weapon)
 		local angle, off = range(0, math.pi * 2), math.sqrt(random:NextNumber()) * profile.spread
 		local direction = (camera.LookVector + camera.RightVector * math.cos(angle) * off
 			+ camera.UpVector * math.sin(angle) * off).Unit
-		local hit = cast(camera.Position, direction)
-		if hit then
+		-- heavy bullets carry on through flesh and stop at the first solid thing
+		local through = if WeaponFx.pierce then WeaponFx.pierce(weapon.name, pellets) else 1
+		local passed, bullet = {}, {}
+		for _ = 1, through do
+			local hit = cast(camera.Position, direction, passed)
+			if not hit then
+				break
+			end
 			local model = hit.Instance:FindFirstAncestorOfClass("Model")
 			local humanoid = model and model:FindFirstChildOfClass("Humanoid")
-			if humanoid and humanoid.Health > 0 then
-				struck = true
-				if WeaponFx.onFlesh then
-					WeaponFx.onFlesh(hit, direction, weapon.name, pellets)
-				end
+			if not humanoid then
+				impact(hit, direction, if pellets > 1 then 0.35 else 1)
+				break
 			end
-			impact(hit, direction, if pellets > 1 then 0.35 else 1)
+			struck = true
+			table.insert(passed, hit.Instance)
+			if WeaponFx.onFlesh then
+				WeaponFx.onFlesh(hit, direction, weapon.name, pellets, bullet)
+			end
 		end
 	end
 	return struck
@@ -14831,6 +14845,8 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Model = require(ReplicatedStorage:WaitForChild("ZombieModel"))
 local WeaponFx = require(ReplicatedStorage:WaitForChild("WeaponFx"))
+local Gore = require(ReplicatedStorage:WaitForChild("Gore"))
+local GoreMath = require(ReplicatedStorage:WaitForChild("GoreMath"))
 
 local COUNT = 5
 local HEALTH = 150
@@ -15071,8 +15087,10 @@ end
 
 local function pose(z, dt: number)
 	local dead = z.dead
-	local fall = if dead then math.clamp(dead / 0.75, 0, 1) else 0
+	local death = z.death
+	local fall = if dead then math.clamp(dead / death.time, 0, 1) else 0
 	fall *= fall
+	local drop = if dead then math.clamp(dead / (death.time * death.buckle), 0, 1) ^ 2 else 0
 	local body = CFrame.new(z.position) * CFrame.Angles(0, z.yaw, 0)
 	local turn = body.Rotation
 	local cycle = z.phase * math.pi * 2
@@ -15095,9 +15113,10 @@ local function pose(z, dt: number)
 	end
 	local height = math.sqrt(math.max(HIP * HIP - stretch * stretch, 2.6)) - limp - math.abs(z.sag.x) * 0.5
 	if dead then
-		forward = forward * (1 - fall) + z.fall * 1.56 * fall
-		height = height * (1 - fall) + 0.55 * fall
-		roll = roll * (1 - fall) + z.fallRoll * fall
+		forward = forward * (1 - fall) + death.pitch * fall
+		height = height * (1 - drop) + 0.55 * drop
+		roll = roll * (1 - fall) + death.roll * fall
+		twist += death.spin * fall
 	end
 
 	local ground = floorAt(z.position, 2.5) or z.position.Y
@@ -15126,7 +15145,8 @@ local function pose(z, dt: number)
 		local shoulder = solve(z, mid, joint - mid, (joint - mid).Magnitude, 0.45)
 		local wanted = armPose(z, side)
 		if dead then
-			wanted = wanted:Lerp(v(side * 0.8, -0.5, 0), fall)
+			local o = if side < 0 then 0 else 3
+			wanted = wanted:Lerp(v(side * death.arms[o + 1], death.arms[o + 2], death.arms[o + 3]), fall)
 		end
 		z.arms[side] = z.arms[side]:Lerp(wanted, blend)
 		local flinch = v(0, z.flinch[side].x * 0.6, z.flinch[side].x)
@@ -15143,7 +15163,7 @@ local function pose(z, dt: number)
 		local reach = math.clamp(d.Magnitude, 1.45, LEG)
 		local line = if d.Magnitude > 1e-3 then d.Unit else -UP
 		if dead then
-			line = line:Lerp(turn:VectorToWorldSpace(v(side * 0.25, -0.1, z.fall)).Unit, fall).Unit
+			line = line:Lerp(turn:VectorToWorldSpace(v(side * 0.25 + death.drift, -0.1, if death.pitch > 0 then 1 else -1)).Unit, fall).Unit
 			reach = LEG
 		end
 		local _, leg = solve(z, hip, line, reach - 0.45, 0.45)
@@ -15151,9 +15171,16 @@ local function pose(z, dt: number)
 	end
 
 	z.axis = pelvis
-	for i, piece in z.pieces do
-		z.parts[i] = piece.part
-		z.cframes[i] = frames[piece.bone] * piece.offset
+	table.clear(z.parts)
+	table.clear(z.cframes)
+	for _, piece in z.pieces do
+		local frame = frames[piece.bone]
+		table.insert(z.parts, piece.part)
+		table.insert(z.cframes, frame * piece.offset)
+		for _, part in piece.visuals do
+			table.insert(z.parts, part)
+			table.insert(z.cframes, frame * piece.base)
+		end
 	end
 	workspace:BulkMoveTo(z.parts, z.cframes, Enum.BulkMoveMode.FireCFrameChanged)
 end
@@ -15182,6 +15209,9 @@ end
 
 local function spawnZombie(at: Vector3, toward: Vector3)
 	local model, pieces = Model.create()
+	for _, piece in pieces do
+		Gore.dress(piece, model)
+	end
 	local humanoid = Instance.new("Humanoid")
 	humanoid.RequiresNeck = false
 	humanoid.BreakJointsOnDeath = false
@@ -15201,7 +15231,7 @@ local function spawnZombie(at: Vector3, toward: Vector3)
 		twist = spring(), lean = spring(), roll = spring(), sag = spring(), nod = spring(), turnHead = spring(),
 		flinch = { [-1] = spring(), [1] = spring() },
 		arms = { [-1] = -UP, [1] = -UP },
-		push = Vector3.zero, blocks = {}, repath = 0, cooldown = 0, axis = at + UP * HIP,
+		push = Vector3.zero, hurt = {}, blocks = {}, repath = 0, cooldown = 0, axis = at + UP * HIP,
 	}
 	z.feet = { { side = -1, at = Vector3.zero }, { side = 1, at = Vector3.zero } }
 	for _, foot in z.feet do
@@ -15219,7 +15249,7 @@ local function damageFor(name: string, pellets: number): number
 	return DAMAGE[name] or 34
 end
 
-function Zombies.hit(result: RaycastResult, direction: Vector3, weapon: string, pellets: number)
+function Zombies.hit(result: RaycastResult, direction: Vector3, weapon: string, pellets: number, bullet: { [any]: boolean }?)
 	local model = result.Instance:FindFirstAncestorOfClass("Model")
 	local z
 	for _, other in list do
@@ -15228,7 +15258,8 @@ function Zombies.hit(result: RaycastResult, direction: Vector3, weapon: string, 
 			break
 		end
 	end
-	if not z or z.dead then
+	-- the rest of a shotgun blast still tears up a body it has just killed
+	if not z or (z.dead and (pellets == 1 or z.dead > 0)) then
 		return
 	end
 	local bone = result.Instance:GetAttribute("Bone") or "chest"
@@ -15252,15 +15283,33 @@ function Zombies.hit(result: RaycastResult, direction: Vector3, weapon: string, 
 		z.sag.v += 5 * force
 		z.roll.v += -side * 2.5 * force
 	end
-	z.humanoid.Health -= damageFor(weapon, pellets) * (if bone == "head" then 2.5 else 1)
-	if z.humanoid.Health <= 0 then
-		z.dead, z.attack = 0, nil
-		z.fall = if d.Z > 0 then -1 else 1
-		z.fallRoll = math.clamp(-r.X * 0.35, -0.35, 0.35)
-		z.push = flat(direction) * 5
-		for _, piece in z.pieces do
-			piece.part.CanQuery = false
+	local damage = damageFor(weapon, pellets)
+	-- a piercing bullet only takes health from each body once
+	if not (bullet and bullet[z]) then
+		if bullet then
+			bullet[z] = true
 		end
+		z.humanoid.Health -= damage * (if bone == "head" then 2.5 else 1)
+	end
+	local total = if pellets > 1 then SHOTGUN else damage
+	local lost = false
+	if GoreMath.hard(total, pellets) and GoreMath.wound(z.hurt, bone, damage) then
+		for _, piece in z.pieces do
+			if piece.bone == bone then
+				lost = Gore.blow(piece, z.model, folder, result.Position, direction)
+				break
+			end
+		end
+	end
+	if lost and (bone == "head" or string.find(bone, "thigh")) then
+		z.humanoid.Health = 0
+	end
+	if z.humanoid.Health <= 0 and not z.dead then
+		z.dead, z.attack = 0, nil
+		z.death = GoreMath.death(function()
+			return random:NextNumber()
+		end, if d.Z > 0 then 1 else -1)
+		z.push = flat(direction) * z.death.knock
 	end
 end
 
@@ -15299,6 +15348,11 @@ local function update(dt: number)
 
 		local velocity = Vector3.zero
 		if z.dead then
+			if z.dead == 0 then
+				for _, piece in z.pieces do
+					piece.part.CanQuery = false
+				end
+			end
 			z.dead += dt
 		else
 			local to = flat(root.Position - z.position)
@@ -15356,9 +15410,12 @@ local function update(dt: number)
 		if z.dead and z.dead > 6 then
 			local fade = (z.dead - 6) / 1.5
 			for _, piece in z.pieces do
-				piece.part.Transparency = math.clamp(fade, 0, 1)
+				Gore.fade(piece, math.clamp(fade, 0, 1))
 			end
 			if fade >= 1 then
+				for _, piece in z.pieces do
+					Gore.destroy(piece)
+				end
 				z.model:Destroy()
 				table.remove(list, i)
 				waiting = os.clock() + 2
@@ -15369,6 +15426,7 @@ local function update(dt: number)
 			pose(z, dt)
 		end
 	end
+	Gore.step(dt, { folder, workspace.CurrentCamera, player.Character })
 end
 
 function Zombies.start()
@@ -15379,6 +15437,9 @@ function Zombies.start()
 	folder.Name = "Zombies"
 	folder.Parent = workspace
 	WeaponFx.onFlesh = Zombies.hit
+	WeaponFx.pierce = function(weapon: string, pellets: number): number
+		return GoreMath.pierce(damageFor(weapon, pellets), pellets)
+	end
 	waiting = os.clock() + 1
 	RunService:BindToRenderStep("Zombies", Enum.RenderPriority.Camera.Value - 1, update)
 end
@@ -15709,8 +15770,767 @@ return Casings
         <UniqueId name="UniqueId">48202acd252821b7cb2083ae00000000</UniqueId>
       </Properties>
     </Item>
+    <Item class="ModuleScript" referent="214">
+      <Properties>
+        <string name="Name">Gore</string>
+        <BinaryString name="AttributesSerialize"></BinaryString>
+        <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+        <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+        <ContentId name="LinkedSource">
+          <null>
+          </null>
+        </ContentId>
+        <bool name="DefinesCapabilities">false</bool>
+        <string name="ScriptGuid"></string>
+        <BinaryString name="SerializedOverrides">
+        </BinaryString>
+        <string name="Source"><![CDATA[-- R6 parts stay as they are until hit hard, then turn into matching meshes; wounds, broken-off pieces and dangling flesh, all built with EditableMesh
+local AssetService = game:GetService("AssetService")
+local GoreMath = require(game:GetService("ReplicatedStorage"):WaitForChild("GoreMath"))
+
+local Gore = {}
+
+local SKIN = Color3.fromRGB(163, 162, 165)
+local MEAT = Color3.fromRGB(122, 18, 16)
+local DEEP = Color3.fromRGB(56, 5, 8)
+local PINK = Color3.fromRGB(168, 54, 48)
+local BONE = Color3.fromRGB(214, 202, 172)
+local SHINE = 0.16
+local MAX_DEBRIS = 28
+local MAX_DANGLES = 14
+
+local random = Random.new()
+local debris = {}
+local dangles = {}
+local floorParams = RaycastParams.new()
+
+-- exact R6 sizes; only the head is round
+local SHAPES = {
+	head = { half = Vector3.new(0.63, 0.63, 0.63), round = true, rows = 20, sides = 24,
+		profile = { { 0, 0.7 }, { 0.04, 0.86 }, { 0.1, 0.96 }, { 0.18, 1 }, { 0.82, 1 }, { 0.9, 0.96 }, { 0.96, 0.86 }, { 1, 0.7 } } },
+	torso = { half = Vector3.new(1, 1, 0.5), rows = 14, sides = 28 },
+	arm = { half = Vector3.new(0.5, 1, 0.5), rows = 10, sides = 16 },
+	leg = { half = Vector3.new(0.5, 1, 0.5), rows = 10, sides = 16 },
+}
+
+local function point(shape, t: number, j: number): Vector3
+	local y = (t * 2 - 1) * shape.half.Y
+	if not shape.round then
+		local x, z = GoreMath.box(j, shape.sides, shape.half.X, shape.half.Z)
+		return Vector3.new(x, y, z)
+	end
+	local list = shape.profile
+	local s = list[#list][2]
+	for i = 2, #list do
+		if t <= list[i][1] then
+			local a, b = list[i - 1], list[i]
+			s = a[2] + (b[2] - a[2]) * (t - a[1]) / (b[1] - a[1])
+			break
+		end
+	end
+	local angle = (j % shape.sides) / shape.sides * math.pi * 2
+	return Vector3.new(math.cos(angle) * shape.half.X * s, y, math.sin(angle) * shape.half.Z * s)
+end
+
+local function meat(p: Vector3): Color3
+	local n = math.noise(p.X * 7 + 3.1, p.Y * 7, p.Z * 7)
+	return if n > 0.12 then PINK elseif n < -0.15 then DEEP else MEAT
+end
+
+-- a triangle soup with shared corners, turned into one MeshPart
+local function builder(smooth: boolean?)
+	return { faces = {}, smooth = smooth }
+end
+
+local function tri(b, p1: Vector3, p2: Vector3, p3: Vector3, c1: Color3, c2: Color3?, c3: Color3?)
+	table.insert(b.faces, { p1, p2, p3, c1, c2 or c1, c3 or c1 })
+end
+
+-- the far corners keep every mesh centred on the same origin with a known size
+local function finish(b, box: Vector3, shine: number): (MeshPart?, EditableMesh?, { [number]: number }?)
+	if #b.faces == 0 then
+		return nil
+	end
+	local ok, part, mesh, ids = pcall(function()
+		local draft = AssetService:CreateEditableMesh()
+		local vertices, colors = {}, {}
+		local function vertex(p: Vector3): number
+			local key = string.format("%.3f,%.3f,%.3f", p.X, p.Y, p.Z)
+			vertices[key] = vertices[key] or draft:AddVertex(p)
+			return vertices[key]
+		end
+		local function color(c: Color3): number
+			local key = c:ToHex()
+			colors[key] = colors[key] or draft:AddColor(c, 1)
+			return colors[key]
+		end
+		for _, f in b.faces do
+			local v1, v2, v3 = vertex(f[1]), vertex(f[2]), vertex(f[3])
+			if v1 ~= v2 and v2 ~= v3 and v1 ~= v3 then
+				local face = draft:AddTriangle(v1, v2, v3)
+				draft:SetFaceColors(face, { color(f[4]), color(f[5]), color(f[6]) })
+				local normal = (f[2] - f[1]):Cross(f[3] - f[1])
+				if not b.smooth and normal.Magnitude > 1e-8 then
+					local id = draft:AddNormal(normal.Unit)
+					draft:SetFaceNormals(face, { id, id, id })
+				end
+			end
+		end
+		for _, sign in { -1, 1 } do
+			local corner = box * sign
+			local a = draft:AddVertex(corner)
+			local c = draft:AddVertex(corner - Vector3.new(0.001 * sign, 0, 0))
+			local d = draft:AddVertex(corner - Vector3.new(0, 0.001 * sign, 0))
+			draft:AddTriangle(a, c, d)
+		end
+		-- fixed-size copies only cost what they hold, which keeps the memory budget free
+		local fixed = AssetService:CreateEditableMeshAsync(Content.fromObject(draft), { FixedSize = true })
+		draft:Destroy()
+		local map = {}
+		for _, id in fixed:GetVertices() do
+			local p = fixed:GetPosition(id)
+			map[string.format("%.3f,%.3f,%.3f", p.X, p.Y, p.Z)] = id
+		end
+		local made = AssetService:CreateMeshPartAsync(Content.fromObject(fixed))
+		made.Anchored, made.CanCollide, made.CanQuery, made.CanTouch = true, false, false, false
+		made.Material = if shine > 0 then Enum.Material.SmoothPlastic else Enum.Material.Plastic
+		made.Color = Color3.new(1, 1, 1)
+		made.Reflectance = shine
+		return made, fixed, map
+	end)
+	if not ok then
+		warn("Gore mesh failed: " .. tostring(part))
+		return nil
+	end
+	return part, mesh, ids
+end
+
+-- outer skin between two heights (each may vary per side), over a range of sides
+local function loft(b, kind: string, low: (number) -> number, high: (number) -> number, from: number, to: number, shift: Vector3)
+	local shape = SHAPES[kind]
+	local rows = shape.rows
+	local function at(i: number, j: number): Vector3
+		local side = j % shape.sides
+		return point(shape, low(side) + (high(side) - low(side)) * i / rows, side)
+	end
+	for i = 0, rows - 1 do
+		for j = from, to - 1 do
+			local a, c, d, e = at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)
+			tri(b, a - shift, c - shift, d - shift, SKIN, SKIN, SKIN)
+			tri(b, a - shift, d - shift, e - shift, SKIN, SKIN, SKIN)
+		end
+	end
+end
+
+-- closes one end of a loft; up is 1 for the top end, -1 for the bottom
+local function cap(b, kind: string, height: (number) -> number, up: number, shift: Vector3, torn: boolean)
+	local shape = SHAPES[kind]
+	local total = Vector3.zero
+	for j = 0, shape.sides - 1 do
+		total += point(shape, height(j), j)
+	end
+	local center = total / shape.sides
+	local function rim(j: number): Vector3
+		return point(shape, height(j % shape.sides), j)
+	end
+	local function inner(j: number): Vector3
+		local p = center:Lerp(rim(j), 0.5)
+		return p + Vector3.yAxis * up * math.noise(p.X * 9, p.Z * 9, up) * 0.3
+	end
+	local nub = center + Vector3.yAxis * up * (if torn and kind ~= "head" then 0.22 else 0)
+	local function face(p: Vector3, q: Vector3, r: Vector3, cp: Color3, cq: Color3, cr: Color3)
+		if up > 0 then
+			tri(b, p - shift, q - shift, r - shift, cp, cq, cr)
+		else
+			tri(b, p - shift, r - shift, q - shift, cp, cr, cq)
+		end
+	end
+	for j = 0, shape.sides - 1 do
+		local a, c = rim(j), rim(j + 1)
+		if torn then
+			local d, e = inner(j), inner(j + 1)
+			face(d, c, a, meat(d), MEAT, PINK)
+			face(d, e, c, meat(d), meat(e), MEAT)
+			face(nub, e, d, BONE, meat(e), meat(d))
+		else
+			face(center, c, a, SKIN, SKIN, SKIN)
+		end
+	end
+end
+
+local function constant(value: number)
+	return function(_: number): number
+		return value
+	end
+end
+
+local function box(kind: string): Vector3
+	return SHAPES[kind].half + Vector3.one * 0.35
+end
+
+function Gore.dress(piece, model: Model)
+	piece.kind = GoreMath.kind(piece.bone)
+	piece.base = piece.offset
+	piece.visuals, piece.owned, piece.removed = {}, {}, {}
+end
+
+-- the plain R6 part turns invisible only once its mesh is ready to take over
+local function hide(piece)
+	piece.hidden = true
+	piece.part.Transparency = 1
+	local face = piece.part:FindFirstChildOfClass("Decal")
+	if face then
+		face:Destroy()
+	end
+end
+
+local function replace(piece, model: Model, key: string, b, shine: number)
+	local old = piece.visuals[key]
+	local part, mesh = finish(b, box(piece.kind), shine)
+	if piece.gone then
+		if part then
+			part:Destroy()
+			mesh:Destroy()
+		end
+		return
+	end
+	if old then
+		old:Destroy()
+	end
+	if piece.owned[key] then
+		piece.owned[key]:Destroy()
+	end
+	piece.visuals[key], piece.owned[key] = part, mesh
+	if part then
+		part.CFrame = piece.part.CFrame * piece.offset:Inverse() * piece.base
+		part.Parent = model
+		if key == "skin" then
+			hide(piece)
+		end
+	end
+end
+
+local function launch(folder: Instance, frame: CFrame, builders, middle: Vector3, half: Vector3, velocity: Vector3)
+	local parts, meshes = {}, {}
+	for key, b in builders do
+		local part, mesh = finish(b, half + Vector3.one * 0.35, if key == "gore" then SHINE else 0)
+		if part then
+			part.Parent = folder
+			table.insert(parts, part)
+			table.insert(meshes, mesh)
+		end
+	end
+	if #parts == 0 then
+		return
+	end
+	local at = frame * CFrame.new(middle)
+	for _, part in parts do
+		part.CFrame = at
+	end
+	table.insert(debris, {
+		parts = parts, meshes = meshes, at = at, velocity = velocity, age = 0,
+		spin = random:NextUnitVector() * random:NextNumber(2, 7), rest = math.min(half.X, half.Y, half.Z) * 0.8,
+	})
+	if #debris > MAX_DEBRIS then
+		debris[1].age = math.huge
+	end
+end
+
+-- strips of meat rooted at the given local points of a piece
+local function dangle(piece, folder: Instance, roots)
+	if #dangles >= MAX_DANGLES then
+		return
+	end
+	local frame = piece.part.CFrame * piece.offset:Inverse() * piece.base
+	local strips, b = {}, builder()
+	for index, root in roots do
+		local start = frame:PointToWorldSpace(root.at)
+		local strip = {
+			at = root.at, out = root.out, side = root.side, width = random:NextNumber(0.07, 0.16),
+			length = random:NextNumber(0.1, 0.24), seed = random:NextNumber(0, 10), points = {},
+		}
+		for i = 1, 4 do
+			strip.points[i] = { start.X, start.Y - (i - 1) * strip.length, start.Z, start.X, start.Y - (i - 1) * strip.length, start.Z }
+		end
+		table.insert(strips, strip)
+		-- placeholder positions, unique per corner, so each vertex can be found again
+		local function corner(i: number, edge: number, back: number): Vector3
+			return Vector3.new((index - 1) * 0.2 + edge * 0.08, -i * 0.2, back * 0.05)
+		end
+		strip.corner = corner
+		for i = 1, 3 do
+			local color, after = if i == 1 then MEAT else PINK, if i == 3 then DEEP else PINK
+			for back = 0, 1 do
+				local a, c = corner(i, 0, back), corner(i, 1, back)
+				local d, e = corner(i + 1, 1, back), corner(i + 1, 0, back)
+				if back == 0 then
+					tri(b, a, c, d, color, color, after)
+					tri(b, a, d, e, color, after, after)
+				else
+					tri(b, a, d, c, color, after, color)
+					tri(b, a, e, d, color, after, after)
+				end
+			end
+		end
+	end
+	local part, mesh, map = finish(b, Vector3.one * 4, SHINE)
+	if not part then
+		return
+	end
+	for _, strip in strips do
+		strip.ids = {}
+		for i = 1, 4 do
+			for edge = 0, 1 do
+				for back = 0, 1 do
+					local p = strip.corner(i, edge, back)
+					strip.ids[i * 4 + edge * 2 + back] = map[string.format("%.3f,%.3f,%.3f", p.X, p.Y, p.Z)]
+				end
+			end
+		end
+	end
+	part.CastShadow = false
+	part.CFrame = CFrame.new(frame.Position)
+	part.Parent = folder
+	table.insert(dangles, { part = part, mesh = mesh, strips = strips, piece = piece })
+end
+
+local function rootsAround(kind: string, t: number, count: number, up: number)
+	local shape = SHAPES[kind]
+	local roots = {}
+	for k = 1, count do
+		local j = math.floor((k + random:NextNumber() * 0.6) * shape.sides / count) % shape.sides
+		local at = point(shape, t, j) * Vector3.new(0.92, 1, 0.92)
+		local out = Vector3.new(at.X, 0, at.Z).Unit
+		table.insert(roots, { at = at, out = (out * 0.5 + Vector3.yAxis * up * 0.6).Unit, side = out:Cross(Vector3.yAxis) })
+	end
+	return roots
+end
+
+local function hitbox(piece, keep: number)
+	local half = SHAPES[piece.kind].half
+	local frame = piece.part.CFrame * piece.offset:Inverse()
+	piece.part.Size = Vector3.new(piece.part.Size.X, half.Y * 2 * keep, piece.part.Size.Z)
+	piece.offset = piece.base * CFrame.new(0, -half.Y * (1 - keep), 0)
+	piece.part.CFrame = frame * piece.offset
+end
+
+-- cuts a limb at the height of the hit: the far end falls away
+local function sever(piece, model: Model, folder: Instance, position: Vector3, velocity: Vector3)
+	local kind, shape = piece.kind, SHAPES[piece.kind]
+	local frame = piece.part.CFrame * piece.offset:Inverse() * piece.base
+	local keep = piece.keep or 1
+	local t = math.min(GoreMath.cut(frame:PointToObjectSpace(position).Y, shape.half.Y), keep - 0.12)
+	if t < 0.1 then
+		return false
+	end
+	local seed = random:NextNumber(0, 50)
+	local function jagged(j: number): number
+		return t + math.noise(j * 0.83 + seed, seed) * 0.16
+	end
+	local stumpSkin, stumpGore = builder(), builder()
+	loft(stumpSkin, kind, constant(0), jagged, 0, shape.sides, Vector3.zero)
+	cap(stumpSkin, kind, constant(0), -1, Vector3.zero, false)
+	cap(stumpGore, kind, jagged, 1, Vector3.zero, true)
+
+	local middle = Vector3.new(0, ((t + keep) - 1) * shape.half.Y, 0)
+	local lostSkin, lostGore = builder(), builder()
+	loft(lostSkin, kind, jagged, constant(keep), 0, shape.sides, middle)
+	cap(lostSkin, kind, constant(keep), 1, middle, keep < 1)
+	cap(lostGore, kind, jagged, -1, middle, true)
+
+	replace(piece, model, "skin", stumpSkin, 0)
+	if not piece.hidden then
+		return false
+	end
+	replace(piece, model, "gore", stumpGore, SHINE)
+	piece.keep = t
+	hitbox(piece, t)
+	launch(folder, frame, { skin = lostSkin, gore = lostGore }, middle,
+		Vector3.new(shape.half.X, shape.half.Y * (keep - t), shape.half.Z), velocity)
+	dangle(piece, folder, rootsAround(kind, t, 6, 1))
+	return true
+end
+
+-- the head bursts into shell pieces and leaves the jaw on the neck
+local function burst(piece, model: Model, folder: Instance, velocity: Vector3)
+	local shape = SHAPES.head
+	local frame = piece.part.CFrame * piece.offset:Inverse() * piece.base
+	local seed = random:NextNumber(0, 50)
+	local function jagged(j: number): number
+		return 0.3 + math.noise(j * 0.61 + seed, seed) * 0.3
+	end
+	local skin, gore = builder(true), builder()
+	loft(skin, "head", constant(0), jagged, 0, shape.sides, Vector3.zero)
+	cap(skin, "head", constant(0), -1, Vector3.zero, false)
+	cap(gore, "head", jagged, 1, Vector3.zero, true)
+	replace(piece, model, "skin", skin, 0)
+	if not piece.hidden then
+		return false
+	end
+	replace(piece, model, "gore", gore, SHINE)
+	piece.keep = 0.3
+	hitbox(piece, 0.3)
+
+	local pieces = 5
+	for k = 0, pieces - 1 do
+		local from, to = math.floor(k * shape.sides / pieces), math.floor((k + 1) * shape.sides / pieces)
+		local angle = (from + to) / shape.sides * math.pi
+		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local middle = out * 0.4 + Vector3.yAxis * 0.2
+		local shell, inside, flesh = builder(true), builder(), builder()
+		loft(shell, "head", jagged, constant(1), from, to, middle)
+		loft(inside, "head", jagged, constant(1), from, to, Vector3.zero)
+		for _, f in inside.faces do
+			local function pull(p: Vector3): Vector3
+				return p * 0.72 - middle
+			end
+			tri(flesh, pull(f[1]), pull(f[3]), pull(f[2]), meat(f[1]), meat(f[3]), meat(f[2]))
+		end
+		launch(folder, frame, { skin = shell, gore = flesh }, middle, Vector3.new(0.35, 0.4, 0.35),
+			velocity * random:NextNumber(0.5, 1.1) + frame:VectorToWorldSpace(out) * random:NextNumber(4, 10)
+				+ Vector3.yAxis * random:NextNumber(3, 9))
+	end
+	dangle(piece, folder, rootsAround("head", 0.3, 7, 1))
+	return true
+end
+
+-- knocks a ragged crater out of the torso
+local function crater(piece, model: Model, folder: Instance, position: Vector3, velocity: Vector3)
+	local shape = SHAPES.torso
+	local rows, sides = shape.rows, shape.sides
+	local frame = piece.part.CFrame * piece.offset:Inverse() * piece.base
+	local at = frame:PointToObjectSpace(position)
+	local radius = random:NextNumber(0.34, 0.48)
+	local function vertex(i: number, j: number): Vector3
+		return point(shape, i / rows, j % sides)
+	end
+	local fresh, total, count = {}, Vector3.zero, 0
+	for i = 0, rows - 1 do
+		for j = 0, sides - 1 do
+			local key = i * sides + j
+			local middle = (vertex(i, j) + vertex(i + 1, j + 1)) / 2
+			local ragged = radius * (1 + math.noise(i * 0.9, j * 0.9, at.X) * 0.6)
+			if not piece.removed[key] and (middle - at).Magnitude < ragged then
+				piece.removed[key], fresh[key] = true, true
+				total += middle
+				count += 1
+			end
+		end
+	end
+	if count == 0 then
+		return false
+	end
+	local function gone(i: number, j: number): boolean
+		return i >= 0 and i < rows and piece.removed[i * sides + j % sides] == true
+	end
+	-- points on the rim stay on the skin; points inside the crater sink toward the spine
+	local function sunk(i: number, j: number): Vector3
+		local p = vertex(i, j)
+		if gone(i, j) and gone(i - 1, j) and gone(i, j - 1) and gone(i - 1, j - 1) then
+			local depth = 0.45 + math.noise(p.X * 6, p.Y * 6, p.Z * 6) * 0.35
+			return p:Lerp(Vector3.new(p.X * 0.8, p.Y, 0), math.clamp(depth, 0.2, 0.8))
+		end
+		return p
+	end
+	local skin, gore, lost, lostGore = builder(), builder(), builder(), builder()
+	local center = total / count
+	for i = 0, rows - 1 do
+		for j = 0, sides - 1 do
+			local a, c, d, e = vertex(i, j), vertex(i + 1, j), vertex(i + 1, j + 1), vertex(i, j + 1)
+			if not gone(i, j) then
+				tri(skin, a, c, d, SKIN, SKIN, SKIN)
+				tri(skin, a, d, e, SKIN, SKIN, SKIN)
+				continue
+			end
+			local w, x, y, z = sunk(i, j), sunk(i + 1, j), sunk(i + 1, j + 1), sunk(i, j + 1)
+			local rib = if i % 3 == 1 and math.abs(w.X) > 0.15 and w ~= a then BONE else nil
+			tri(gore, w, x, y, rib or meat(w), meat(x), meat(y))
+			tri(gore, w, y, z, rib or meat(w), meat(y), meat(z))
+			if fresh[i * sides + j] then
+				tri(lost, a - center, c - center, d - center, SKIN)
+				tri(lost, a - center, d - center, e - center, SKIN)
+				local back = center * 0.85
+				tri(lostGore, a - center, back - center, c - center, meat(a))
+				tri(lostGore, c - center, back - center, d - center, meat(c))
+				tri(lostGore, d - center, back - center, e - center, meat(d))
+				tri(lostGore, e - center, back - center, a - center, meat(e))
+			end
+		end
+	end
+	cap(skin, "torso", constant(1), 1, Vector3.zero, false)
+	cap(skin, "torso", constant(0), -1, Vector3.zero, false)
+	replace(piece, model, "skin", skin, 0)
+	if not piece.hidden then
+		return false
+	end
+	replace(piece, model, "gore", gore, SHINE)
+	launch(folder, frame, { skin = lost, gore = lostGore }, center, Vector3.one * radius * 1.7, velocity)
+
+	local roots = {}
+	local out = Vector3.new(0, 0, if center.Z < 0 then -1 else 1)
+	for _ = 1, 4 do
+		local offset = Vector3.new(random:NextNumber(-0.7, 0.7), random:NextNumber(0.1, 0.7), 0) * radius
+		table.insert(roots, { at = center + offset - out * 0.03, out = out, side = Vector3.xAxis })
+	end
+	dangle(piece, folder, roots)
+	return true
+end
+
+-- true when the piece is going to break; the meshes are built off the calling thread
+function Gore.blow(piece, model: Model, folder: Instance, position: Vector3, direction: Vector3): boolean
+	if piece.busy or piece.burst then
+		return false
+	end
+	if (piece.kind == "arm" or piece.kind == "leg") and (piece.keep or 1) < 0.22 then
+		return false
+	end
+	local velocity = direction * random:NextNumber(5, 10) + Vector3.yAxis * random:NextNumber(2, 6)
+	piece.busy, piece.burst = true, piece.kind == "head"
+	task.spawn(function()
+		local build = if piece.kind == "torso" then crater elseif piece.kind == "head" then nil else sever
+		if build then
+			build(piece, model, folder, position, velocity)
+		else
+			burst(piece, model, folder, velocity)
+		end
+		piece.busy = false
+	end)
+	return true
+end
+
+function Gore.fade(piece, amount: number)
+	if not piece.hidden then
+		piece.part.Transparency = amount
+	end
+	for _, part in piece.visuals do
+		part.Transparency = amount
+	end
+	piece.faded = amount
+end
+
+function Gore.destroy(piece)
+	piece.gone = true
+	for _, mesh in piece.owned do
+		mesh:Destroy()
+	end
+	table.clear(piece.owned)
+end
+
+local function floorUnder(position: Vector3): number
+	local hit = workspace:Raycast(position + Vector3.yAxis, -Vector3.yAxis * 30, floorParams)
+	return if hit then hit.Position.Y else -1e4
+end
+
+function Gore.step(dt: number, ignore: { Instance })
+	floorParams.FilterType = Enum.RaycastFilterType.Exclude
+	floorParams.FilterDescendantsInstances = ignore
+	floorParams.RespectCanCollide = true
+	for i = #debris, 1, -1 do
+		local d = debris[i]
+		d.age += dt
+		if d.age > 3.2 then
+			for _, part in d.parts do
+				part:Destroy()
+			end
+			for _, mesh in d.meshes do
+				mesh:Destroy()
+			end
+			table.remove(debris, i)
+			continue
+		end
+		if not d.still then
+			d.velocity += Vector3.new(0, -45 * dt, 0)
+			local position = d.at.Position + d.velocity * dt
+			local wall = workspace:Raycast(d.at.Position, position - d.at.Position, floorParams)
+			if wall and wall.Normal.Y < 0.7 then
+				d.velocity = Vector3.new(0, math.min(d.velocity.Y, 0), 0)
+				position = d.at.Position
+			end
+			local ground = floorUnder(d.at.Position) + d.rest
+			if position.Y <= ground then
+				position = Vector3.new(position.X, ground, position.Z)
+				d.velocity = Vector3.new(d.velocity.X * 0.35, 0, d.velocity.Z * 0.35)
+				d.spin *= 0.3
+				d.still = d.velocity.Magnitude < 0.3
+			end
+			local turn = d.spin * dt
+			d.at = CFrame.new(position) * CFrame.Angles(turn.X, turn.Y, turn.Z) * d.at.Rotation
+		end
+		for _, part in d.parts do
+			part.CFrame = d.at
+			part.Transparency = math.clamp((d.age - 1.8) / 1.4, 0, 1)
+		end
+	end
+	for i = #dangles, 1, -1 do
+		local d = dangles[i]
+		local piece = d.piece
+		if piece.gone or not d.part.Parent then
+			d.part:Destroy()
+			d.mesh:Destroy()
+			table.remove(dangles, i)
+			continue
+		end
+		local frame = piece.part.CFrame * piece.offset:Inverse() * piece.base
+		local origin = frame.Position
+		local floor = floorUnder(origin) + 0.03
+		for _, s in d.strips do
+			-- a strip left hanging past a new, shorter cut has nothing to hang from
+			local live = not piece.keep or piece.kind == "torso" or (s.at.Y / SHAPES[piece.kind].half.Y + 1) / 2 <= piece.keep + 0.12
+			local a, out, side = frame:PointToWorldSpace(s.at), frame:VectorToWorldSpace(s.out), frame:VectorToWorldSpace(s.side)
+			local sway = math.sin(os.clock() * 4.3 + s.seed) * 3.5
+			GoreMath.strand(s.points, a.X, a.Y, a.Z, out.X, out.Y, out.Z, s.length, dt, floor, sway)
+			for k, p in s.points do
+				local width = if live then s.width * (1 - (k - 1) * 0.24) else 0
+				local at = Vector3.new(p[1], p[2], p[3]) - origin
+				local normal = out * 0.012
+				for edge = 0, 1 do
+					local v = at + side * width * (edge - 0.5)
+					d.mesh:SetPosition(s.ids[k * 4 + edge * 2], v + normal)
+					d.mesh:SetPosition(s.ids[k * 4 + edge * 2 + 1], v - normal)
+				end
+			end
+		end
+		d.part.CFrame = CFrame.new(origin)
+		d.part.Transparency = piece.faded or 0
+	end
+end
+
+return Gore
+]]></string>
+        <int64 name="SourceAssetId">-1</int64>
+        <BinaryString name="Tags"></BinaryString>
+        <UniqueId name="UniqueId">0716c52655356d2ccb20897900000000</UniqueId>
+      </Properties>
+    </Item>
+    <Item class="ModuleScript" referent="215">
+      <Properties>
+        <string name="Name">GoreMath</string>
+        <BinaryString name="AttributesSerialize"></BinaryString>
+        <SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+        <UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+        <ContentId name="LinkedSource">
+          <null>
+          </null>
+        </ContentId>
+        <bool name="DefinesCapabilities">false</bool>
+        <string name="ScriptGuid"></string>
+        <BinaryString name="SerializedOverrides">
+        </BinaryString>
+        <string name="Source"><![CDATA[-- pure numbers only, so it can be unit tested outside Roblox
+local GoreMath = {}
+
+local LIMIT = { head = 90, torso = 60, arm = 85, leg = 100 }
+
+function GoreMath.hard(damage: number, pellets: number): boolean
+	return pellets > 1 or damage >= 70
+end
+
+-- how many bodies or limbs one bullet can pass through
+function GoreMath.pierce(damage: number, pellets: number): number
+	if pellets > 1 then
+		return 1
+	end
+	return if damage >= 200 then 5 elseif damage >= 90 then 3 elseif damage >= 70 then 2 else 1
+end
+
+function GoreMath.kind(bone: string): string
+	if bone == "head" then
+		return "head"
+	elseif bone == "chest" then
+		return "torso"
+	end
+	return if string.find(bone, "Arm") then "arm" else "leg"
+end
+
+-- adds hard damage to a bone; true when that bone should break
+function GoreMath.wound(hurt: { [string]: number }, bone: string, damage: number): boolean
+	hurt[bone] = (hurt[bone] or 0) + damage
+	if hurt[bone] >= LIMIT[GoreMath.kind(bone)] then
+		hurt[bone] = 0
+		return true
+	end
+	return false
+end
+
+-- fraction of the limb that stays on the body (0 = attached end)
+function GoreMath.cut(y: number, half: number): number
+	return math.clamp((y + half) / (half * 2), 0.2, 0.8)
+end
+
+-- away: 1 when shot from the front (falls backwards), -1 from behind
+function GoreMath.death(rand: () -> number, away: number)
+	local function range(a: number, b: number): number
+		return a + (b - a) * rand()
+	end
+	local pitch = away * range(1.45, 1.62)
+	if rand() < 0.18 then
+		pitch = -pitch * 0.9 -- crumples into the shot
+	end
+	return {
+		pitch = -pitch,
+		roll = range(-0.45, 0.45),
+		spin = range(-0.7, 0.7),
+		time = range(0.6, 0.95),
+		buckle = range(0.55, 1),
+		knock = range(3.5, 6),
+		drift = range(-0.3, 0.3),
+		arms = { range(0.3, 1.1), range(-0.9, 0.5), range(-0.5, 0.5), range(0.3, 1.1), range(-0.9, 0.5), range(-0.5, 0.5) },
+	}
+end
+
+-- point j of `sides` around a box cross-section, with a vertex exactly on every corner
+function GoreMath.box(j: number, sides: number, hx: number, hz: number): (number, number)
+	local alongZ = math.max(1, math.floor(sides / 2 * hz / (hx + hz) + 0.5))
+	local alongX = sides // 2 - alongZ
+	j %= sides
+	local flip = if j >= sides // 2 then -1 else 1
+	j %= sides // 2
+	if j <= alongZ then
+		return hx * flip, (-hz + 2 * hz * j / alongZ) * flip
+	end
+	return (hx - 2 * hx * (j - alongZ) / alongX) * flip, hz * flip
+end
+
+-- one Verlet step of a hanging strip of flesh; points are { x, y, z, px, py, pz }
+function GoreMath.strand(points, ax: number, ay: number, az: number, ox: number, oy: number, oz: number,
+	length: number, dt: number, floor: number, sway: number)
+	local first = points[1]
+	first[1], first[2], first[3] = ax, ay, az
+	for i = 2, #points do
+		local p = points[i]
+		local x, y, z = p[1], p[2], p[3]
+		p[1] = x + (x - p[4]) * 0.94 + sway * dt * dt
+		p[2] = y + (y - p[5]) * 0.94 - 26 * dt * dt
+		p[3] = z + (z - p[6]) * 0.94 + sway * 0.6 * dt * dt
+		p[4], p[5], p[6] = x, y, z
+	end
+	-- the root is meaty, so it sticks out a little before it droops
+	local second = points[2]
+	local k = math.min(dt * 9, 0.5)
+	second[1] += (ax + ox * length - second[1]) * k
+	second[2] += (ay + oy * length - second[2]) * k
+	second[3] += (az + oz * length - second[3]) * k
+	for i = 2, #points do
+		local a, b = points[i - 1], points[i]
+		local dx, dy, dz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
+		local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+		if d > 1e-6 then
+			local s = length / d
+			b[1], b[2], b[3] = a[1] + dx * s, a[2] + dy * s, a[3] + dz * s
+		end
+		b[2] = math.max(b[2], floor)
+	end
+end
+
+return GoreMath
+]]></string>
+        <int64 name="SourceAssetId">-1</int64>
+        <BinaryString name="Tags"></BinaryString>
+        <UniqueId name="UniqueId">6753918210eaf0dfcb20897900000001</UniqueId>
+      </Properties>
+    </Item>
   </Item>
-  <Item class="ServerScriptService" referent="214">
+  <Item class="ServerScriptService" referent="216">
     <Properties>
       <string name="Name">ServerScriptService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -15724,7 +16544,7 @@ return Casings
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000039b</UniqueId>
     </Properties>
-    <Item class="Script" referent="215">
+    <Item class="Script" referent="217">
       <Properties>
         <string name="Name">DemoScene</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -15785,7 +16605,7 @@ model.Parent = workspace
         <UniqueId name="UniqueId">34731a86ecf9e35acb1e93aa00000000</UniqueId>
       </Properties>
     </Item>
-    <Item class="Script" referent="216">
+    <Item class="Script" referent="218">
       <Properties>
         <string name="Name">LeanSync</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -15818,7 +16638,7 @@ end)
         <UniqueId name="UniqueId">4e1515f2fc261309cb1f256d00000002</UniqueId>
       </Properties>
     </Item>
-    <Item class="Script" referent="217">
+    <Item class="Script" referent="219">
       <Properties>
         <string name="Name">ForceR6</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -15930,7 +16750,7 @@ end)
       </Properties>
     </Item>
   </Item>
-  <Item class="ServerStorage" referent="218">
+  <Item class="ServerStorage" referent="220">
     <Properties>
       <string name="Name">ServerStorage</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -15943,7 +16763,7 @@ end)
       <BinaryString name="Tags"></BinaryString>
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e250000039c</UniqueId>
     </Properties>
-    <Item class="Folder" referent="219">
+    <Item class="Folder" referent="221">
       <Properties>
         <string name="Name">.build</string>
         <BinaryString name="AttributesSerialize"></BinaryString>
@@ -15965,7 +16785,7 @@ end)
         <BinaryString name="Tags"></BinaryString>
         <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ef0</UniqueId>
       </Properties>
-      <Item class="Script" referent="220">
+      <Item class="Script" referent="222">
         <Properties>
           <string name="Name">notes</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -15989,7 +16809,7 @@ end)
           <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000ef1</UniqueId>
         </Properties>
       </Item>
-      <Item class="Script" referent="221">
+      <Item class="Script" referent="223">
         <Properties>
           <string name="Name">task</string>
           <BinaryString name="AttributesSerialize"></BinaryString>
@@ -16015,7 +16835,7 @@ end)
       </Item>
     </Item>
   </Item>
-  <Item class="ServiceVisibilityService" referent="222">
+  <Item class="ServiceVisibilityService" referent="224">
     <Properties>
       <string name="Name">ServiceVisibilityService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -16031,7 +16851,7 @@ end)
       <BinaryString name="VisibleServices"><![CDATA[AQAAAAIQAAAAVm9pY2VDaGF0U2VydmljZQ==]]></BinaryString>
     </Properties>
   </Item>
-  <Item class="Teams" referent="223">
+  <Item class="Teams" referent="225">
     <Properties>
       <string name="Name">Teams</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -16045,7 +16865,7 @@ end)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003c0</UniqueId>
     </Properties>
   </Item>
-  <Item class="TestService" referent="224">
+  <Item class="TestService" referent="226">
     <Properties>
       <string name="Name">TestService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -16068,7 +16888,7 @@ end)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003c1</UniqueId>
     </Properties>
   </Item>
-  <Item class="UGCAvatarService" referent="225">
+  <Item class="UGCAvatarService" referent="227">
     <Properties>
       <string name="Name">UGCAvatarService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -16082,7 +16902,7 @@ end)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003c2</UniqueId>
     </Properties>
   </Item>
-  <Item class="VideoService" referent="226">
+  <Item class="VideoService" referent="228">
     <Properties>
       <string name="Name">VideoService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -16096,7 +16916,7 @@ end)
       <UniqueId name="UniqueId">4aa65d52c7ca50ef0a797e25000003e7</UniqueId>
     </Properties>
   </Item>
-  <Item class="VoiceChatService" referent="227">
+  <Item class="VoiceChatService" referent="229">
     <Properties>
       <string name="Name">VoiceChatService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -16114,7 +16934,7 @@ end)
       <token name="UseAudioApi">2</token>
     </Properties>
   </Item>
-  <Item class="BranchService" referent="228">
+  <Item class="BranchService" referent="230">
     <Properties>
       <string name="Name">Instance</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
@@ -16130,7 +16950,7 @@ end)
       <UniqueId name="UniqueId">34b02462a12d38b20b41c3be00000edc</UniqueId>
     </Properties>
   </Item>
-  <Item class="PermissionsService" referent="229">
+  <Item class="PermissionsService" referent="231">
     <Properties>
       <string name="Name">PermissionsService</string>
       <BinaryString name="AttributesSerialize"></BinaryString>
