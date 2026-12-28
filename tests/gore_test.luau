@@ -23,4 +23,16 @@ for i = 2, 4 do
 	assert(math.abs(d - 0.2) < 1e-6 and b[2] == b[2])
 end
 assert(points[4][2] < 4.8, "flesh hangs below its root")
+for _, size in { { 1, 0.5, 28 }, { 0.5, 0.5, 16 } } do
+	local corners = 0
+	for j = 0, size[3] - 1 do
+		local x, z = G.box(j, size[3], size[1], size[2])
+		local onX, onZ = math.abs(math.abs(x) - size[1]) < 1e-9, math.abs(math.abs(z) - size[2]) < 1e-9
+		assert((onX or onZ) and math.abs(x) <= size[1] + 1e-9 and math.abs(z) <= size[2] + 1e-9)
+		if onX and onZ then
+			corners += 1
+		end
+	end
+	assert(corners == 4, "sharp R6 corners")
+end
 print("gore ok")

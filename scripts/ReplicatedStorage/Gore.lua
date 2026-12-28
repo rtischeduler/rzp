@@ -1,11 +1,10 @@
--- body meshes, wounds, broken-off pieces and dangling flesh, all built with EditableMesh
+-- R6 parts stay as they are until hit hard, then turn into matching meshes; wounds, broken-off pieces and dangling flesh, all built with EditableMesh
 local AssetService = game:GetService("AssetService")
 local GoreMath = require(game:GetService("ReplicatedStorage"):WaitForChild("GoreMath"))
 
 local Gore = {}
 
 local SKIN = Color3.fromRGB(163, 162, 165)
-local DARK = Color3.fromRGB(34, 30, 30)
 local MEAT = Color3.fromRGB(122, 18, 16)
 local DEEP = Color3.fromRGB(56, 5, 8)
 local PINK = Color3.fromRGB(168, 54, 48)
@@ -15,23 +14,25 @@ local MAX_DEBRIS = 28
 local MAX_DANGLES = 14
 
 local random = Random.new()
-local templates = {}
 local debris = {}
 local dangles = {}
 local floorParams = RaycastParams.new()
 
+-- exact R6 sizes; only the head is round
 local SHAPES = {
-	head = { half = Vector3.new(0.62, 0.62, 0.62), n = 2.2, rows = 18, sides = 24,
-		profile = { { 0, 0.5 }, { 0.12, 0.84 }, { 0.3, 0.98 }, { 0.7, 1 }, { 0.88, 0.84 }, { 1, 0.42 } } },
-	torso = { half = Vector3.new(1, 1, 0.5), n = 4.5, rows = 14, sides = 28,
-		profile = { { 0, 0.9 }, { 0.1, 0.96 }, { 0.4, 0.93 }, { 0.75, 1.02 }, { 0.92, 0.99 }, { 1, 0.86 } } },
-	arm = { half = Vector3.new(0.5, 1, 0.5), n = 3.2, rows = 10, sides = 16,
-		profile = { { 0, 0.72 }, { 0.1, 0.98 }, { 0.45, 0.88 }, { 0.6, 0.94 }, { 0.9, 0.82 }, { 1, 0.66 } } },
-	leg = { half = Vector3.new(0.5, 1, 0.5), n = 3.6, rows = 10, sides = 16,
-		profile = { { 0, 0.92 }, { 0.15, 1 }, { 0.5, 0.88 }, { 0.62, 0.94 }, { 0.92, 0.86 }, { 1, 0.9 } } },
+	head = { half = Vector3.new(0.63, 0.63, 0.63), round = true, rows = 20, sides = 24,
+		profile = { { 0, 0.7 }, { 0.04, 0.86 }, { 0.1, 0.96 }, { 0.18, 1 }, { 0.82, 1 }, { 0.9, 0.96 }, { 0.96, 0.86 }, { 1, 0.7 } } },
+	torso = { half = Vector3.new(1, 1, 0.5), rows = 14, sides = 28 },
+	arm = { half = Vector3.new(0.5, 1, 0.5), rows = 10, sides = 16 },
+	leg = { half = Vector3.new(0.5, 1, 0.5), rows = 10, sides = 16 },
 }
 
 local function point(shape, t: number, j: number): Vector3
+	local y = (t * 2 - 1) * shape.half.Y
+	if not shape.round then
+		local x, z = GoreMath.box(j, shape.sides, shape.half.X, shape.half.Z)
+		return Vector3.new(x, y, z)
+	end
 	local list = shape.profile
 	local s = list[#list][2]
 	for i = 2, #list do
@@ -42,21 +43,7 @@ local function point(shape, t: number, j: number): Vector3
 		end
 	end
 	local angle = (j % shape.sides) / shape.sides * math.pi * 2
-	local c, n = math.cos(angle), math.sin(angle)
-	local e = 2 / shape.n
-	return Vector3.new(math.sign(c) * math.abs(c) ^ e * shape.half.X * s, (t * 2 - 1) * shape.half.Y,
-		math.sign(n) * math.abs(n) ^ e * shape.half.Z * s)
-end
-
-local function skinColor(kind: string, p: Vector3): Color3
-	if kind == "head" and p.Z < -0.3 then
-		local eye = Vector2.new(math.abs(p.X) - 0.21, p.Y - 0.1).Magnitude < 0.11
-		local mouth = math.abs(p.X) < 0.26 and math.abs(p.Y + 0.22 - p.X * p.X * 0.6) < 0.055
-		if eye or mouth then
-			return DARK
-		end
-	end
-	return SKIN:Lerp(DARK, math.clamp(math.noise(p.X * 4, p.Y * 4, p.Z * 4) * 0.35, 0, 0.18))
+	return Vector3.new(math.cos(angle) * shape.half.X * s, y, math.sin(angle) * shape.half.Z * s)
 end
 
 local function meat(p: Vector3): Color3
@@ -65,8 +52,8 @@ local function meat(p: Vector3): Color3
 end
 
 -- a triangle soup with shared corners, turned into one MeshPart
-local function builder()
-	return { points = {}, faces = {} }
+local function builder(smooth: boolean?)
+	return { faces = {}, smooth = smooth }
 end
 
 local function tri(b, p1: Vector3, p2: Vector3, p3: Vector3, c1: Color3, c2: Color3?, c3: Color3?)
@@ -96,6 +83,11 @@ local function finish(b, box: Vector3, shine: number): (MeshPart?, EditableMesh?
 			if v1 ~= v2 and v2 ~= v3 and v1 ~= v3 then
 				local face = draft:AddTriangle(v1, v2, v3)
 				draft:SetFaceColors(face, { color(f[4]), color(f[5]), color(f[6]) })
+				local normal = (f[2] - f[1]):Cross(f[3] - f[1])
+				if not b.smooth and normal.Magnitude > 1e-8 then
+					local id = draft:AddNormal(normal.Unit)
+					draft:SetFaceNormals(face, { id, id, id })
+				end
 			end
 		end
 		for _, sign in { -1, 1 } do
@@ -115,7 +107,7 @@ local function finish(b, box: Vector3, shine: number): (MeshPart?, EditableMesh?
 		end
 		local made = AssetService:CreateMeshPartAsync(Content.fromObject(fixed))
 		made.Anchored, made.CanCollide, made.CanQuery, made.CanTouch = true, false, false, false
-		made.Material = Enum.Material.SmoothPlastic
+		made.Material = if shine > 0 then Enum.Material.SmoothPlastic else Enum.Material.Plastic
 		made.Color = Color3.new(1, 1, 1)
 		made.Reflectance = shine
 		return made, fixed, map
@@ -138,8 +130,8 @@ local function loft(b, kind: string, low: (number) -> number, high: (number) -> 
 	for i = 0, rows - 1 do
 		for j = from, to - 1 do
 			local a, c, d, e = at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)
-			tri(b, a - shift, c - shift, d - shift, skinColor(kind, a), skinColor(kind, c), skinColor(kind, d))
-			tri(b, a - shift, d - shift, e - shift, skinColor(kind, a), skinColor(kind, d), skinColor(kind, e))
+			tri(b, a - shift, c - shift, d - shift, SKIN, SKIN, SKIN)
+			tri(b, a - shift, d - shift, e - shift, SKIN, SKIN, SKIN)
 		end
 	end
 end
@@ -190,38 +182,19 @@ local function box(kind: string): Vector3
 	return SHAPES[kind].half + Vector3.one * 0.35
 end
 
-local function intact(kind: string): MeshPart?
-	if templates[kind] == nil then
-		local b = builder()
-		loft(b, kind, constant(0), constant(1), 0, SHAPES[kind].sides, Vector3.zero)
-		cap(b, kind, constant(1), 1, Vector3.zero, false)
-		cap(b, kind, constant(0), -1, Vector3.zero, false)
-		templates[kind] = finish(b, box(kind), 0) or false
-	end
-	return templates[kind] or nil
-end
-
-function Gore.prepare()
-	for kind in SHAPES do
-		intact(kind)
-	end
-end
-
--- swaps the plain hitbox look for mesh visuals; stays a plain part if meshes are unavailable
 function Gore.dress(piece, model: Model)
 	piece.kind = GoreMath.kind(piece.bone)
 	piece.base = piece.offset
 	piece.visuals, piece.owned, piece.removed = {}, {}, {}
-	local template = templates[piece.kind]
-	if template then
-		local face = piece.part:FindFirstChildOfClass("Decal")
-		if face then
-			face:Destroy()
-		end
-		local skin = template:Clone()
-		skin.Parent = model
-		piece.visuals.skin = skin
-		piece.part.Transparency = 1
+end
+
+-- the plain R6 part turns invisible only once its mesh is ready to take over
+local function hide(piece)
+	piece.hidden = true
+	piece.part.Transparency = 1
+	local face = piece.part:FindFirstChildOfClass("Decal")
+	if face then
+		face:Destroy()
 	end
 end
 
@@ -245,6 +218,9 @@ local function replace(piece, model: Model, key: string, b, shine: number)
 	if part then
 		part.CFrame = piece.part.CFrame * piece.offset:Inverse() * piece.base
 		part.Parent = model
+		if key == "skin" then
+			hide(piece)
+		end
 	end
 end
 
@@ -276,7 +252,7 @@ end
 
 -- strips of meat rooted at the given local points of a piece
 local function dangle(piece, folder: Instance, roots)
-	if #dangles >= MAX_DANGLES or not piece.visuals.skin then
+	if #dangles >= MAX_DANGLES then
 		return
 	end
 	local frame = piece.part.CFrame * piece.offset:Inverse() * piece.base
@@ -377,6 +353,9 @@ local function sever(piece, model: Model, folder: Instance, position: Vector3, v
 	cap(lostGore, kind, jagged, -1, middle, true)
 
 	replace(piece, model, "skin", stumpSkin, 0)
+	if not piece.hidden then
+		return false
+	end
 	replace(piece, model, "gore", stumpGore, SHINE)
 	piece.keep = t
 	hitbox(piece, t)
@@ -394,11 +373,14 @@ local function burst(piece, model: Model, folder: Instance, velocity: Vector3)
 	local function jagged(j: number): number
 		return 0.3 + math.noise(j * 0.61 + seed, seed) * 0.3
 	end
-	local skin, gore = builder(), builder()
+	local skin, gore = builder(true), builder()
 	loft(skin, "head", constant(0), jagged, 0, shape.sides, Vector3.zero)
 	cap(skin, "head", constant(0), -1, Vector3.zero, false)
 	cap(gore, "head", jagged, 1, Vector3.zero, true)
 	replace(piece, model, "skin", skin, 0)
+	if not piece.hidden then
+		return false
+	end
 	replace(piece, model, "gore", gore, SHINE)
 	piece.keep = 0.3
 	hitbox(piece, 0.3)
@@ -409,7 +391,7 @@ local function burst(piece, model: Model, folder: Instance, velocity: Vector3)
 		local angle = (from + to) / shape.sides * math.pi
 		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
 		local middle = out * 0.4 + Vector3.yAxis * 0.2
-		local shell, inside, flesh = builder(), builder(), builder()
+		local shell, inside, flesh = builder(true), builder(), builder()
 		loft(shell, "head", jagged, constant(1), from, to, middle)
 		loft(inside, "head", jagged, constant(1), from, to, Vector3.zero)
 		for _, f in inside.faces do
@@ -470,8 +452,8 @@ local function crater(piece, model: Model, folder: Instance, position: Vector3, 
 		for j = 0, sides - 1 do
 			local a, c, d, e = vertex(i, j), vertex(i + 1, j), vertex(i + 1, j + 1), vertex(i, j + 1)
 			if not gone(i, j) then
-				tri(skin, a, c, d, skinColor("torso", a), skinColor("torso", c), skinColor("torso", d))
-				tri(skin, a, d, e, skinColor("torso", a), skinColor("torso", d), skinColor("torso", e))
+				tri(skin, a, c, d, SKIN, SKIN, SKIN)
+				tri(skin, a, d, e, SKIN, SKIN, SKIN)
 				continue
 			end
 			local w, x, y, z = sunk(i, j), sunk(i + 1, j), sunk(i + 1, j + 1), sunk(i, j + 1)
@@ -492,6 +474,9 @@ local function crater(piece, model: Model, folder: Instance, position: Vector3, 
 	cap(skin, "torso", constant(1), 1, Vector3.zero, false)
 	cap(skin, "torso", constant(0), -1, Vector3.zero, false)
 	replace(piece, model, "skin", skin, 0)
+	if not piece.hidden then
+		return false
+	end
 	replace(piece, model, "gore", gore, SHINE)
 	launch(folder, frame, { skin = lost, gore = lostGore }, center, Vector3.one * radius * 1.7, velocity)
 
@@ -507,7 +492,7 @@ end
 
 -- true when the piece is going to break; the meshes are built off the calling thread
 function Gore.blow(piece, model: Model, folder: Instance, position: Vector3, direction: Vector3): boolean
-	if not piece.visuals.skin or piece.busy or piece.burst then
+	if piece.busy or piece.burst then
 		return false
 	end
 	if (piece.kind == "arm" or piece.kind == "leg") and (piece.keep or 1) < 0.22 then
@@ -528,7 +513,7 @@ function Gore.blow(piece, model: Model, folder: Instance, position: Vector3, dir
 end
 
 function Gore.fade(piece, amount: number)
-	if not piece.visuals.skin and not piece.keep then
+	if not piece.hidden then
 		piece.part.Transparency = amount
 	end
 	for _, part in piece.visuals do

@@ -60,6 +60,19 @@ function GoreMath.death(rand: () -> number, away: number)
 	}
 end
 
+-- point j of `sides` around a box cross-section, with a vertex exactly on every corner
+function GoreMath.box(j: number, sides: number, hx: number, hz: number): (number, number)
+	local alongZ = math.max(1, math.floor(sides / 2 * hz / (hx + hz) + 0.5))
+	local alongX = sides // 2 - alongZ
+	j %= sides
+	local flip = if j >= sides // 2 then -1 else 1
+	j %= sides // 2
+	if j <= alongZ then
+		return hx * flip, (-hz + 2 * hz * j / alongZ) * flip
+	end
+	return (hx - 2 * hx * (j - alongZ) / alongX) * flip, hz * flip
+end
+
 -- one Verlet step of a hanging strip of flesh; points are { x, y, z, px, py, pz }
 function GoreMath.strand(points, ax: number, ay: number, az: number, ox: number, oy: number, oz: number,
 	length: number, dt: number, floor: number, sway: number)

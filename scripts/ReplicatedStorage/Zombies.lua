@@ -29,7 +29,6 @@ local list = {}
 local folder: Folder
 local params = RaycastParams.new()
 local waiting = 0
-local ready = false
 
 local function v(x: number, y: number, z: number): Vector3
 	return Vector3.new(x, y, z)
@@ -482,7 +481,7 @@ local function update(dt: number)
 		return
 	end
 	refreshParams()
-	if ready and #list < COUNT and os.clock() >= waiting then
+	if #list < COUNT and os.clock() >= waiting then
 		waiting = os.clock() + 1.5
 		local at = spawnPoint(root.Position)
 		if at then
@@ -602,10 +601,6 @@ function Zombies.start()
 		return GoreMath.pierce(damageFor(weapon, pellets), pellets)
 	end
 	waiting = os.clock() + 1
-	task.spawn(function()
-		Gore.prepare()
-		ready = true
-	end)
 	RunService:BindToRenderStep("Zombies", Enum.RenderPriority.Camera.Value - 1, update)
 end
 
