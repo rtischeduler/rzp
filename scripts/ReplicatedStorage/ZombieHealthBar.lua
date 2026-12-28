@@ -3,7 +3,7 @@ local HealthBar = {}
 local SEGMENTS = 10
 local HOLD = 0.35
 local DRAIN = 6
-local LEFT, WIDTH, TOP, HEIGHT = 0.34, 0.62, 0.34, 0.32
+local LEFT, WIDTH, TOP, HEIGHT = 0.46, 0.52, 0.275, 0.45
 
 local function make(class: string, props: { [string]: any }, parent: Instance): any
 	local object = Instance.new(class)
@@ -21,10 +21,6 @@ local function frame(parent: Instance, position: UDim2, size: UDim2, color: Colo
 	}, parent)
 end
 
-local function round(parent: Instance, amount: number)
-	make("UICorner", { CornerRadius = UDim.new(amount, 0) }, parent)
-end
-
 local function shade(parent: Instance, top: Color3, middle: Color3, bottom: Color3)
 	make("UIGradient", {
 		Rotation = 90,
@@ -38,7 +34,7 @@ end
 
 function HealthBar.create(head: BasePart, model: Model)
 	local gui = make("BillboardGui", {
-		Name = "HealthBar", Adornee = head, Size = UDim2.fromScale(4.4, 0.9), StudsOffsetWorldSpace = Vector3.new(0, 1.45, 0),
+		Name = "HealthBar", Adornee = head, Size = UDim2.fromScale(5.5, 0.8), StudsOffsetWorldSpace = Vector3.new(0, 1.45, 0),
 		LightInfluence = 0, MaxDistance = 90, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	}, model)
 
@@ -46,7 +42,6 @@ function HealthBar.create(head: BasePart, model: Model)
 		local grow = i * 0.07
 		local glow = frame(gui, UDim2.fromScale(LEFT - grow * 0.14, TOP - grow),
 			UDim2.fromScale(WIDTH + grow * 0.28, HEIGHT + grow * 2), Color3.fromRGB(255, 30, 24), 0.78 + i * 0.035, 1)
-		round(glow, 0.5)
 		make("UIGradient", {
 			Transparency = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 0.7),
@@ -58,29 +53,25 @@ function HealthBar.create(head: BasePart, model: Model)
 	end
 
 	local label = make("TextLabel", {
-		Position = UDim2.fromScale(0, 0.18), Size = UDim2.fromScale(LEFT - 0.025, 0.64), BackgroundTransparency = 1,
+		Position = UDim2.fromScale(0, 0.1875), Size = UDim2.fromScale(0.4, 0.625), BackgroundTransparency = 1,
 		Text = "Zombie", TextScaled = true, TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamBlack,
 		TextColor3 = Color3.fromRGB(245, 232, 230), ZIndex = 3,
 	}, gui)
 	make("UIStroke", { Color = Color3.fromRGB(40, 0, 0), Thickness = 1.5 }, label)
 
 	local back = frame(gui, UDim2.fromScale(LEFT, TOP), UDim2.fromScale(WIDTH, HEIGHT), Color3.fromRGB(22, 6, 7), 0.15, 2)
-	round(back, 0.18)
-	make("UIStroke", { Color = Color3.fromRGB(8, 0, 0), Thickness = 1.5 }, back)
+	make("UIStroke", { Color = Color3.fromRGB(8, 0, 0), Thickness = 1.5, LineJoinMode = Enum.LineJoinMode.Miter }, back)
 
 	local trail = frame(back, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Color3.new(1, 1, 1), 0, 3)
-	round(trail, 0.18)
 	shade(trail, Color3.fromRGB(148, 38, 34), Color3.fromRGB(112, 16, 18), Color3.fromRGB(66, 4, 8))
 
 	local fill = frame(back, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Color3.new(1, 1, 1), 0, 4)
-	round(fill, 0.18)
 	shade(fill, Color3.fromRGB(255, 104, 88), Color3.fromRGB(232, 30, 30), Color3.fromRGB(148, 4, 14))
 
 	local shine = frame(fill, UDim2.fromScale(0, 0.08), UDim2.fromScale(1, 0.24), Color3.fromRGB(255, 220, 210), 0.72, 5)
-	round(shine, 0.5)
 
 	for i = 1, SEGMENTS - 1 do
-		local line = frame(back, UDim2.new(i / SEGMENTS, -1, 0, 0), UDim2.new(0, 2, 1, 0), Color3.fromRGB(24, 0, 2), 0.3, 6)
+		local line = frame(back, UDim2.new(i / SEGMENTS, 0, 0, 0), UDim2.new(0, 1, 1, 0), Color3.fromRGB(24, 0, 2), 0.75, 6)
 		line.Name = "Divider"
 	end
 
