@@ -33,7 +33,7 @@ for g, profile in enumerate(PROFILES):
     for a, b in zip(rings, rings[1:]):
         for j in range(SIDES):
             k = (j + 1) % SIDES
-            faces += [[a[j], a[k], b[k]], [a[j], b[k], b[j]]]
+            faces += [[a[j], b[k], a[k]], [a[j], b[j], b[k]]]
     for ring in (rings[0], rings[-1]):
         middle = ring.mean(0)
         for j in range(SIDES):
@@ -42,6 +42,8 @@ for g, profile in enumerate(PROFILES):
     faces = np.array(faces)
     if np.einsum("ij,ij->i", faces[:, 0], np.cross(faces[:, 1], faces[:, 2])).sum() < 0:
         faces = faces[:, ::-1]
+    edges = [(tuple(f[i].round(5)), tuple(f[(i + 1) % 3].round(5))) for f in faces for i in range(3)]
+    assert len(set(edges)) == len(edges) and all((b, a) in set(edges) for a, b in edges), "open or inside-out mesh"
     p = faces.reshape(-1, 3)
     low, high = p.min(0), p.max(0)
     middle = (low + high) / 2
