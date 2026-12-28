@@ -158,7 +158,7 @@ local function addArms(self)
 	if not grip then
 		return
 	end
-	local ok, result = pcall(Arms.new, self.name, table.clone(self.current), self.scale)
+	local ok, result = pcall(Arms.new, self.name, self.scale)
 	if ok then
 		self.arms = result
 		hideHands(self, grip.hideBelow, grip.handsTop)
@@ -453,7 +453,7 @@ function Weapons:Step(dt: number, origin: CFrame, parent: Instance?)
 	self.body.part.Parent = parent or camera
 	placeParts(self, origin, parent or camera)
 	if self.arms then
-		self.arms:Step(self.current, origin, parent or camera, moved, self.frame, following, token, progress)
+		self.arms:Step(origin, parent or camera, self.frame, following, token, progress)
 	end
 	Weapons.active = self
 end
