@@ -14,6 +14,7 @@ local SHINE = 0.16
 local MAX_DEBRIS = 28
 local MAX_DANGLES = 14
 local MAX_WOUNDS = 10
+local GRAVITY = 90
 
 local random = Random.new()
 local debris = {}
@@ -291,8 +292,20 @@ local function replace(piece, model: Model, key: string, b, shine: number)
 end
 
 local function launch(folder: Instance, frame: CFrame, builders, middle: Vector3, half: Vector3, velocity: Vector3)
-	local parts, meshes = {}, {}
+	local parts, meshes, points, seen = {}, {}, {}, {}
+	local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
 	for key, b in builders do
+		for _, f in b.faces do
+			for i = 1, 3 do
+				local p = f[i]
+				local id = string.format("%.1f,%.1f,%.1f", p.X, p.Y, p.Z)
+				if not seen[id] then
+					seen[id] = true
+					table.insert(points, p)
+					low, high = low:Min(p), high:Max(p)
+				end
+			end
+		end
 		local part, mesh = finish(b, half + Vector3.one * 0.35, if key == "gore" then SHINE else 0)
 		if part then
 			part.Parent = folder
@@ -309,7 +322,9 @@ local function launch(folder: Instance, frame: CFrame, builders, middle: Vector3
 	end
 	table.insert(debris, {
 		parts = parts, meshes = meshes, at = at, velocity = velocity, age = 0,
-		spin = random:NextUnitVector() * random:NextNumber(2, 7), rest = math.min(half.X, half.Y, half.Z) * 0.8,
+		spin = random:NextUnitVector() * random:NextNumber(3, 9), points = points,
+		thin = if high.X - low.X <= math.min(high.Y - low.Y, high.Z - low.Z) then Vector3.xAxis
+			elseif high.Y - low.Y <= high.Z - low.Z then Vector3.yAxis else Vector3.zAxis,
 	})
 	if #debris > MAX_DEBRIS then
 		debris[1].age = math.huge
@@ -608,6 +623,15 @@ local function floorUnder(position: Vector3): number
 	return if hit then hit.Position.Y else -1e4
 end
 
+local function lowest(points: { Vector3 }, rotation: CFrame): number
+	local up = rotation:VectorToObjectSpace(Vector3.yAxis)
+	local low = math.huge
+	for _, p in points do
+		low = math.min(low, p:Dot(up))
+	end
+	return low
+end
+
 function Gore.step(dt: number, ignore: { Instance })
 	floorParams.FilterType = Enum.RaycastFilterType.Exclude
 	floorParams.FilterDescendantsInstances = ignore
@@ -626,22 +650,32 @@ function Gore.step(dt: number, ignore: { Instance })
 			continue
 		end
 		if not d.still then
-			d.velocity += Vector3.new(0, -45 * dt, 0)
+			d.velocity += Vector3.new(0, -GRAVITY * dt, 0)
 			local position = d.at.Position + d.velocity * dt
 			local wall = workspace:Raycast(d.at.Position, position - d.at.Position, floorParams)
 			if wall and wall.Normal.Y < 0.7 then
 				d.velocity = Vector3.new(0, math.min(d.velocity.Y, 0), 0)
 				position = d.at.Position
 			end
-			local ground = floorUnder(d.at.Position) + d.rest
-			if position.Y <= ground then
-				position = Vector3.new(position.X, ground, position.Z)
+			local turn = d.spin * dt
+			local rotation = CFrame.Angles(turn.X, turn.Y, turn.Z) * d.at.Rotation
+			local floor = floorUnder(d.at.Position)
+			if position.Y + lowest(d.points, rotation) <= floor then
+				local axis = rotation:VectorToWorldSpace(d.thin)
+				if axis.Y < 0 then
+					axis = -axis
+				end
+				local hinge = axis:Cross(Vector3.yAxis)
+				local tilt = math.acos(math.clamp(axis.Y, -1, 1))
+				if hinge.Magnitude > 1e-4 then
+					rotation = CFrame.fromAxisAngle(hinge.Unit, tilt * math.min(dt * 14, 1)) * rotation
+				end
+				position = Vector3.new(position.X, floor - lowest(d.points, rotation), position.Z)
 				d.velocity = Vector3.new(d.velocity.X * 0.35, 0, d.velocity.Z * 0.35)
 				d.spin *= 0.3
-				d.still = d.velocity.Magnitude < 0.3
+				d.still = d.velocity.Magnitude < 0.3 and tilt < 0.05
 			end
-			local turn = d.spin * dt
-			d.at = CFrame.new(position) * CFrame.Angles(turn.X, turn.Y, turn.Z) * d.at.Rotation
+			d.at = CFrame.new(position) * rotation
 		end
 		for _, part in d.parts do
 			part.CFrame = d.at

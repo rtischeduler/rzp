@@ -3,7 +3,7 @@ local HealthBar = {}
 local SEGMENTS = 10
 local HOLD = 0.35
 local DRAIN = 6
-local LEFT, WIDTH, TOP, HEIGHT = 0.46, 0.52, 0.275, 0.45
+local LEFT, WIDTH, TOP, HEIGHT = 0.49, 0.5, 0.375, 0.25
 
 local function make(class: string, props: { [string]: any }, parent: Instance): any
 	local object = Instance.new(class)
@@ -34,7 +34,7 @@ end
 
 function HealthBar.create(head: BasePart, model: Model)
 	local gui = make("BillboardGui", {
-		Name = "HealthBar", Adornee = head, Size = UDim2.fromScale(5.5, 0.8), StudsOffsetWorldSpace = Vector3.new(0, 1.45, 0),
+		Name = "HealthBar", Adornee = head, Size = UDim2.fromScale(5.8, 0.8), StudsOffsetWorldSpace = Vector3.new(0, 1.45, 0),
 		LightInfluence = 0, MaxDistance = 90, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	}, model)
 
@@ -53,8 +53,8 @@ function HealthBar.create(head: BasePart, model: Model)
 	end
 
 	local label = make("TextLabel", {
-		Position = UDim2.fromScale(0, 0.1875), Size = UDim2.fromScale(0.4, 0.625), BackgroundTransparency = 1,
-		Text = "Zombie", TextScaled = true, TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamBlack,
+		Position = UDim2.fromScale(0, 0.1875), Size = UDim2.fromScale(0.43, 0.625), BackgroundTransparency = 1,
+		Text = "ZOMBIE", TextScaled = true, TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamBlack,
 		TextColor3 = Color3.fromRGB(245, 232, 230), ZIndex = 3,
 	}, gui)
 	make("UIStroke", { Color = Color3.fromRGB(40, 0, 0), Thickness = 1.5 }, label)

@@ -52,7 +52,7 @@ function GoreMath.death(rand: () -> number, away: number)
 		pitch = -pitch,
 		roll = range(-0.45, 0.45),
 		spin = range(-0.7, 0.7),
-		time = range(0.6, 0.95),
+		time = range(0.32, 0.48),
 		buckle = range(0.55, 1),
 		knock = range(3.5, 6),
 		drift = range(-0.3, 0.3),

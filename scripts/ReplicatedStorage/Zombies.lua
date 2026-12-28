@@ -292,7 +292,7 @@ local function pose(z, dt: number)
 	local frames = z.frames
 	frames.chest, frames.head = chestFrame, headFrame
 
-	local blend = 1 - math.exp(-dt * (if attack then 24 else z.armRate))
+	local blend = 1 - math.exp(-dt * (if attack or dead then 24 else z.armRate))
 	local mid = pelvis + upper * 1.5
 	for _, side in { -1, 1 } do
 		local tag = if side < 0 then "L" else "R"
@@ -309,7 +309,11 @@ local function pose(z, dt: number)
 		end
 		z.arms[side] = z.arms[side]:Lerp(wanted, blend)
 		local flinch = v(0, z.flinch[side].x * 0.6, z.flinch[side].x)
-		local _, along = solve(z, shoulder, chestFrame.Rotation:VectorToWorldSpace(z.arms[side] + flinch), ARM - 0.45, 0.45)
+		local aim = chestFrame.Rotation:VectorToWorldSpace(z.arms[side] + flinch)
+		if dead then
+			aim = aim:Lerp(v(aim.X + chestFrame.RightVector.X * side * 0.3, -0.35, aim.Z), fall)
+		end
+		local _, along = solve(z, shoulder, aim, ARM - 0.45, 0.45)
 		frames["upperArm" .. tag] = basis(shoulder, along, chestFrame.UpVector)
 	end
 
