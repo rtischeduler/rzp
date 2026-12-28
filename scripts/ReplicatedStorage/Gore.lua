@@ -1,6 +1,7 @@
 -- R6 parts stay as they are until hit hard, then turn into matching meshes; wounds, broken-off pieces and dangling flesh, all built with EditableMesh
 local AssetService = game:GetService("AssetService")
 local GoreMath = require(game:GetService("ReplicatedStorage"):WaitForChild("GoreMath"))
+local WeaponFx = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFx"))
 
 local Gore = {}
 
@@ -12,6 +13,7 @@ local BONE = Color3.fromRGB(214, 202, 172)
 local SHINE = 0.16
 local MAX_DEBRIS = 28
 local MAX_DANGLES = 14
+local MAX_WOUNDS = 10
 
 local random = Random.new()
 local debris = {}
@@ -186,6 +188,70 @@ function Gore.dress(piece, model: Model)
 	piece.kind = GoreMath.kind(piece.bone)
 	piece.base = piece.offset
 	piece.visuals, piece.owned, piece.removed = {}, {}, {}
+	piece.holes, piece.craters = {}, {}
+end
+
+local function lost(piece, at: Vector3): boolean
+	if piece.kind == "torso" then
+		for _, hole in piece.craters do
+			if (at - hole.at).Magnitude < hole.radius * 1.4 then
+				return true
+			end
+		end
+		return false
+	end
+	return piece.keep ~= nil and (at.Y / SHAPES[piece.kind].half.Y + 1) / 2 > piece.keep - 0.08
+end
+
+function Gore.shot(piece, model: Model, position: Vector3, normal: Vector3, pellets: number)
+	local shape = SHAPES[piece.kind]
+	local frame = piece.part.CFrame * piece.offset:Inverse() * piece.base
+	local at, out = frame:PointToObjectSpace(position), frame:VectorToObjectSpace(normal)
+	local size = if pellets > 1 then random:NextNumber(0.16, 0.24) else random:NextNumber(0.26, 0.36)
+	local half = shape.half
+	local function keepIn(value: number, limit: number): number
+		return math.clamp(value, size / 2 - limit, limit - size / 2)
+	end
+	if shape.round and math.abs(out.Y) < 0.7 then
+		local round = Vector3.new(at.X, 0, at.Z)
+		out = if round.Magnitude > 1e-3 then round.Unit else -Vector3.zAxis
+		at = out * half.X + Vector3.yAxis * keepIn(at.Y, half.Y)
+	elseif math.abs(out.X) > 0.7 then
+		at = Vector3.new(math.sign(out.X) * half.X, keepIn(at.Y, half.Y), keepIn(at.Z, half.Z))
+	elseif math.abs(out.Y) > 0.7 then
+		at = Vector3.new(keepIn(at.X, half.X), math.sign(out.Y) * half.Y, keepIn(at.Z, half.Z))
+	else
+		at = Vector3.new(keepIn(at.X, half.X), keepIn(at.Y, half.Y), math.sign(out.Z) * half.Z)
+	end
+	if lost(piece, at) then
+		return
+	end
+	local surface = at + out * 0.008
+	local up = if math.abs(out.Y) > 0.99 then Vector3.zAxis else Vector3.yAxis
+	local localFrame = CFrame.lookAt(surface, surface + out, up) * CFrame.Angles(0, 0, random:NextNumber(-math.pi, math.pi))
+	local part = WeaponFx.wound(size)
+	if not part then
+		return
+	end
+	part.CFrame = frame * localFrame
+	part.Parent = model
+	table.insert(piece.holes, { part = part, at = localFrame })
+	if #piece.holes > MAX_WOUNDS then
+		table.remove(piece.holes, 1).part:Destroy()
+	end
+end
+
+function Gore.wounds(piece, frame: CFrame, parts: { BasePart }, cframes: { CFrame })
+	for i = #piece.holes, 1, -1 do
+		local hole = piece.holes[i]
+		if lost(piece, hole.at.Position) then
+			hole.part:Destroy()
+			table.remove(piece.holes, i)
+		else
+			table.insert(parts, hole.part)
+			table.insert(cframes, frame * hole.at)
+		end
+	end
 end
 
 -- the plain R6 part turns invisible only once its mesh is ready to take over
@@ -446,7 +512,7 @@ local function crater(piece, model: Model, folder: Instance, position: Vector3, 
 		end
 		return p
 	end
-	local skin, gore, lost, lostGore = builder(), builder(), builder(), builder()
+	local skin, gore, chunkSkin, lostGore = builder(), builder(), builder(), builder()
 	local center = total / count
 	for i = 0, rows - 1 do
 		for j = 0, sides - 1 do
@@ -461,8 +527,8 @@ local function crater(piece, model: Model, folder: Instance, position: Vector3, 
 			tri(gore, w, x, y, rib or meat(w), meat(x), meat(y))
 			tri(gore, w, y, z, rib or meat(w), meat(y), meat(z))
 			if fresh[i * sides + j] then
-				tri(lost, a - center, c - center, d - center, SKIN)
-				tri(lost, a - center, d - center, e - center, SKIN)
+				tri(chunkSkin, a - center, c - center, d - center, SKIN)
+				tri(chunkSkin, a - center, d - center, e - center, SKIN)
 				local back = center * 0.85
 				tri(lostGore, a - center, back - center, c - center, meat(a))
 				tri(lostGore, c - center, back - center, d - center, meat(c))
@@ -478,7 +544,8 @@ local function crater(piece, model: Model, folder: Instance, position: Vector3, 
 		return false
 	end
 	replace(piece, model, "gore", gore, SHINE)
-	launch(folder, frame, { skin = lost, gore = lostGore }, center, Vector3.one * radius * 1.7, velocity)
+	table.insert(piece.craters, { at = at, radius = radius })
+	launch(folder, frame, { skin = chunkSkin, gore = lostGore }, center, Vector3.one * radius * 1.7, velocity)
 
 	local roots = {}
 	local out = Vector3.new(0, 0, if center.Z < 0 then -1 else 1)
@@ -518,6 +585,12 @@ function Gore.fade(piece, amount: number)
 	end
 	for _, part in piece.visuals do
 		part.Transparency = amount
+	end
+	for _, hole in piece.holes do
+		local label = hole.part:FindFirstChildWhichIsA("ImageLabel", true)
+		if label then
+			label.ImageTransparency = amount
+		end
 	end
 	piece.faded = amount
 end

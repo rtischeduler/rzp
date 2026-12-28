@@ -7,6 +7,7 @@ local Model = require(ReplicatedStorage:WaitForChild("ZombieModel"))
 local WeaponFx = require(ReplicatedStorage:WaitForChild("WeaponFx"))
 local Gore = require(ReplicatedStorage:WaitForChild("Gore"))
 local GoreMath = require(ReplicatedStorage:WaitForChild("GoreMath"))
+local Anim = require(ReplicatedStorage:WaitForChild("ZombieAnim"))
 
 local COUNT = 5
 local HEALTH = 150
@@ -203,12 +204,12 @@ local function feet(z, dt: number, velocity: Vector3)
 			end
 			local k = t / gait.swing
 			local ahead = velocity * ((gait.swing - t) * period + (1 - gait.swing) * period * 0.5)
-			local target = neutral(z, foot.side) + ahead * (if foot.side > 0 then 0.75 else 1)
+			local target = neutral(z, foot.side) + ahead * (if foot.side == z.limp then 0.55 + z.drag * 0.45 else 1)
 			local ground = floorAt(target, 2.5)
 			if ground then
 				target = v(target.X, ground, target.Z)
 			end
-			local drag = if foot.side > 0 then 0.3 else 1
+			local drag = if foot.side == z.limp then z.drag else 1
 			foot.at = foot.from:Lerp(target, k * k * (3 - 2 * k)) + UP * math.sin(k * math.pi) * gait.lift * drag
 		else
 			if foot.from then
@@ -225,26 +226,6 @@ local function feet(z, dt: number, velocity: Vector3)
 	end
 end
 
-local function armPose(z, side: number): Vector3
-	local wave = math.sin(z.phase * math.pi * 2 + side * math.pi / 2)
-	if z.attack then
-		local t = z.attack
-		if side ~= z.swipe then
-			return v(side * 0.1, -0.15, -1)
-		elseif t < 0.45 then
-			return v(side * 0.45, 0.9, -0.35)
-		elseif t < 0.75 then
-			return v(-side * 0.45, -0.45, -0.8)
-		end
-		return v(-side * 0.1, -0.7, -0.7)
-	end
-	if z.gait.speed > 8 then
-		return v(side * 0.12, -0.6, side * math.sin(z.phase * math.pi * 2) * 0.9 - 0.2)
-	end
-	local droop = if side == z.reach then 0 else -0.22
-	return v(side * 0.04 + wave * 0.04, droop - 0.04 + wave * 0.1, -1)
-end
-
 local function pose(z, dt: number)
 	local dead = z.dead
 	local death = z.death
@@ -256,14 +237,25 @@ local function pose(z, dt: number)
 	local cycle = z.phase * math.pi * 2
 	local moving = math.clamp(z.pace / z.gait.speed, 0, 1)
 	local twist, lean, roll = z.twist.x, z.lean.x, z.roll.x
+	local clock = os.clock()
+	local attack = if dead then nil else z.attack
+	local act = if attack then Anim.sample(attack, attack.time) else nil
+	local weight = if act then act.weight else 0
 	local hipYaw = math.sin(cycle) * 0.1 * moving
-	local limp = math.max(math.sin(cycle + math.pi), 0) * 0.08 * moving
-	local breathe = math.sin(os.clock() * 2.1 + z.seed) * 0.03
-	local forward = z.gait.lean * (0.4 + 0.6 * moving) + breathe + lean
-	if z.attack then
-		forward += if z.attack < 0.45 then -0.12 elseif z.attack < 0.85 then 0.38 else 0.08
+	local limp = math.max(math.sin(cycle + (if z.limp > 0 then math.pi else 0)), 0) * z.hobble * moving
+	local breathe = math.sin(clock * z.breath + z.seed) * 0.03
+	local forward = z.gait.lean * (0.4 + 0.6 * moving) + breathe + lean + z.hunch
+		+ math.noise(clock * 0.8, z.seed, 2.2) * 0.12
+	roll += math.noise(clock * 0.6, z.seed, 5.4) * 0.16
+	twist += math.noise(clock * 0.5, z.seed, 8.6) * 0.18
+	local nod, crouch = 0, 0
+	if act then
+		forward += act.lean * weight
+		twist += act.twist * weight * attack.side
+		roll += act.roll * weight * attack.side
+		nod, crouch = act.nod * weight, act.crouch * weight
 	end
-	local sway = math.sin(cycle) * 0.12 * moving
+	local sway = math.sin(cycle) * z.sway * moving
 	local stretch = 0
 	for i, foot in z.feet do
 		if not foot.from then
@@ -271,7 +263,7 @@ local function pose(z, dt: number)
 			stretch = math.max(stretch, flat(foot.at - hip).Magnitude)
 		end
 	end
-	local height = math.sqrt(math.max(HIP * HIP - stretch * stretch, 2.6)) - limp - math.abs(z.sag.x) * 0.5
+	local height = math.sqrt(math.max(HIP * HIP - stretch * stretch, 2.6)) - limp - math.abs(z.sag.x) * 0.5 - crouch
 	if dead then
 		forward = forward * (1 - fall) + death.pitch * fall
 		height = height * (1 - drop) + 0.55 * drop
@@ -288,8 +280,10 @@ local function pose(z, dt: number)
 	local neck, upper = solve(z, pelvis, torso.UpVector, 2, 0.55)
 	local chestFrame = basis(pelvis, upper, torso.LookVector)
 
-	local loll = math.sin(os.clock() * 1.3 + z.seed) * 0.12
-	local look = turn * CFrame.Angles(-forward * 0.35 - z.nod.x, twist * 0.45 + z.turnHead.x, roll + z.tilt + loll)
+	local loll = math.noise(clock * 0.9, z.seed, 11.5) * 0.45
+	local glance = math.noise(clock * 0.55, z.seed, 17.3) * 0.5 * (1 - weight)
+	local look = turn * CFrame.Angles(-forward * 0.35 - z.nod.x - nod, twist * 0.45 + z.turnHead.x + glance,
+		roll + z.tilt + loll)
 	local headUp = if dead then upper:Lerp(look.UpVector, 1 - fall) else look.UpVector
 	local _, crown = solve(z, neck, headUp, 0.65, 0.55)
 	local headFrame = basis(neck, crown, if dead then chestFrame.LookVector else look.LookVector)
@@ -297,13 +291,17 @@ local function pose(z, dt: number)
 	local frames = z.frames
 	frames.chest, frames.head = chestFrame, headFrame
 
-	local blend = 1 - math.exp(-dt * (if z.attack then 18 else 9))
+	local blend = 1 - math.exp(-dt * (if attack then 24 else z.armRate))
 	local mid = pelvis + upper * 1.5
 	for _, side in { -1, 1 } do
 		local tag = if side < 0 then "L" else "R"
 		local joint = mid + chestFrame.RightVector * side * 1.5
 		local shoulder = solve(z, mid, joint - mid, (joint - mid).Magnitude, 0.45)
-		local wanted = armPose(z, side)
+		local wanted = v(Anim.carry(z.style, side, z.reach, cycle, clock, z.seed, z.gait.run))
+		if act then
+			local arm = if side == attack.side then act.a else act.b
+			wanted = wanted:Lerp(v(side * arm[1], arm[2], arm[3]), weight)
+		end
 		if dead then
 			local o = if side < 0 then 0 else 3
 			wanted = wanted:Lerp(v(side * death.arms[o + 1], death.arms[o + 2], death.arms[o + 3]), fall)
@@ -341,6 +339,9 @@ local function pose(z, dt: number)
 			table.insert(z.parts, part)
 			table.insert(z.cframes, frame * piece.base)
 		end
+	end
+	for _, piece in z.pieces do
+		Gore.wounds(piece, frames[piece.bone] * piece.base, z.parts, z.cframes)
 	end
 	workspace:BulkMoveTo(z.parts, z.cframes, Enum.BulkMoveMode.FireCFrameChanged)
 end
@@ -383,11 +384,23 @@ local function spawnZombie(at: Vector3, toward: Vector3)
 	humanoid.Parent = model
 	local side = if random:NextNumber() < 0.5 then -1 else 1
 	local d = flat(toward - at)
+	local function roll(): number
+		return random:NextNumber()
+	end
+	local base = GAITS[random:NextInteger(1, #GAITS)]
+	local gait = {
+		speed = base.speed * random:NextNumber(0.92, 1.12), stride = base.stride * random:NextNumber(0.88, 1.12),
+		swing = base.swing * random:NextNumber(0.92, 1.1), lean = base.lean * random:NextNumber(0.6, 1.4),
+		lift = base.lift * random:NextNumber(0.75, 1.3), run = base.speed > 8,
+	}
 	local z = {
 		model = model, humanoid = humanoid, pieces = pieces, parts = {}, cframes = {}, frames = {},
 		position = at, yaw = math.atan2(-d.X, -d.Z), phase = random:NextNumber(), pace = 0,
-		gait = GAITS[random:NextInteger(1, #GAITS)], seed = random:NextNumber(0, 10),
-		reach = side, swipe = side, tilt = random:NextNumber(-0.18, 0.18),
+		gait = gait, seed = random:NextNumber(0, 10), style = Anim.style(roll), last = nil,
+		limp = if random:NextNumber() < 0.5 then -1 else 1, drag = random:NextNumber(0.25, 1),
+		hobble = random:NextNumber(0.02, 0.16), breath = random:NextNumber(1.6, 2.8), hunch = random:NextNumber(-0.1, 0.16),
+		sway = random:NextNumber(0.06, 0.2), armRate = random:NextNumber(6, 11), twitch = random:NextNumber(0.5, 3),
+		reach = side, tilt = random:NextNumber(-0.18, 0.18),
 		twist = spring(), lean = spring(), roll = spring(), sag = spring(), nod = spring(), turnHead = spring(),
 		flinch = { [-1] = spring(), [1] = spring() },
 		arms = { [-1] = -UP, [1] = -UP },
@@ -423,6 +436,13 @@ function Zombies.hit(result: RaycastResult, direction: Vector3, weapon: string, 
 		return
 	end
 	local bone = result.Instance:GetAttribute("Bone") or "chest"
+	for _, piece in z.pieces do
+		if piece.part == result.Instance then
+			Gore.shot(piece, z.model, result.Position, result.Normal, pellets)
+			break
+		end
+	end
+	WeaponFx.blood(result.Position, result.Normal, direction, if pellets > 1 then 0.4 else 1)
 	local body = CFrame.new(z.position) * CFrame.Angles(0, z.yaw, 0)
 	local d = body:VectorToObjectSpace(direction)
 	local r = body:PointToObjectSpace(result.Position)
@@ -520,24 +540,49 @@ local function update(dt: number)
 			local level = math.abs(root.Position.Y - 3 - z.position.Y) < 4
 			z.cooldown -= dt
 			if z.attack then
-				z.attack += dt
-				if z.attack > 1.15 then
-					z.attack, z.cooldown = nil, 0.5
+				z.attack.time += dt
+				if z.attack.time >= z.attack.duration then
+					z.attack = nil
+					z.cooldown = if random:NextNumber() < 0.25 then 0 else random:NextNumber(0.25, 1.1)
 				end
 			elseif distance < 4.6 and level and z.cooldown <= 0 then
-				z.attack, z.swipe = 0, -z.swipe
+				z.attack = Anim.pick(function()
+					return random:NextNumber()
+				end, z.last)
+				z.last = z.attack.name
+			end
+			z.twitch -= dt
+			if z.twitch <= 0 then
+				z.twitch = random:NextNumber(0.7, 4)
+				local kind = random:NextInteger(1, 4)
+				if kind == 1 then
+					z.turnHead.v += random:NextNumber(-6, 6)
+				elseif kind == 2 then
+					z.nod.v += random:NextNumber(-4, 5)
+				elseif kind == 3 then
+					z.flinch[if random:NextNumber() < 0.5 then -1 else 1].v += random:NextNumber(2, 5)
+				else
+					z.twist.v += random:NextNumber(-2.5, 2.5)
+				end
 			end
 			local goal = route(z, v(root.Position.X, z.position.Y, root.Position.Z))
 			local heading = flat(goal - z.position)
 			if heading.Magnitude > 0.1 then
 				local wanted = math.atan2(-heading.X, -heading.Z)
+				if distance > 8 then
+					wanted += math.noise(os.clock() * 0.45, z.seed, 21.7) * 0.6
+				end
 				local turn = (wanted - z.yaw + math.pi) % (math.pi * 2) - math.pi
 				z.yaw += math.clamp(turn, -4 * dt, 4 * dt)
 				if not z.attack and (distance > 3.6 or not level) then
 					local hurt = 1 - math.min(math.abs(z.twist.x) + math.abs(z.sag.x), 0.8)
-					local surge = 1 + math.sin(z.phase * math.pi * 4) * 0.18
+					local surge = 1 + math.sin(z.phase * math.pi * 4) * 0.18 + math.noise(os.clock() * 0.7, z.seed, 26.1) * 0.4
 					velocity = heading.Unit * z.gait.speed * hurt * surge * math.max(math.cos(turn), 0.15)
 				end
+			end
+			if z.attack and distance > 2.8 and level then
+				local act = Anim.sample(z.attack, z.attack.time)
+				velocity += CFrame.Angles(0, z.yaw, 0).LookVector * act.lunge * act.weight
 			end
 			for _, other in list do
 				if other ~= z and not other.dead then

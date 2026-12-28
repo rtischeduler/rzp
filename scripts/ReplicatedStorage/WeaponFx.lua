@@ -158,18 +158,47 @@ local function holeImage(seed: number, style: string): EditableImage
 	end)
 end
 
+local function woundImage(seed: number): EditableImage
+	return paint(96, function(x, y)
+		local r = math.sqrt(x * x + y * y)
+		local angle = math.atan2(y, x)
+		local jag = fbm(math.cos(angle) * 2.8, math.sin(angle) * 2.8, seed * 1.9)
+		local grain = fbm(x * 8, y * 8, seed * 3.3)
+		local edge = 0.58 + jag * 0.3
+		local red, green, blue, alpha = 0.34, 0.02, 0.02, 0
+		if r < edge then
+			red = 0.42 + grain * 0.22
+			alpha = math.clamp((edge - r) / 0.14, 0, 1)
+		elseif fbm(x * 5.5, y * 5.5, seed + 71) > 0.34 and r < 0.96 then
+			alpha = 0.85
+		end
+		local core = 0.24 + jag * 0.07
+		if r < core + 0.08 then
+			local k = math.clamp((core + 0.08 - r) / 0.09, 0, 1)
+			red += (0.07 - red) * k
+			green *= 1 - k
+			blue *= 1 - k
+			alpha = math.max(alpha, k)
+		end
+		return red, green, blue, alpha
+	end)
+end
+
 local art = nil
 local function images()
 	if art then
 		return art
 	end
-	local made = { puffs = {}, flashes = {}, holes = {} }
+	local made = { puffs = {}, flashes = {}, holes = {}, wounds = {} }
 	local ok, problem = pcall(function()
 		for i = 1, 6 do
 			made.puffs[i] = Content.fromObject(puffImage(i * 11.3))
 			made.flashes[i] = Content.fromObject(flashImage(i * 2.9 + 0.37))
 		end
 		made.glow = Content.fromObject(glowImage())
+		for i = 1, 3 do
+			made.wounds[i] = Content.fromObject(woundImage(i * 5.7 + 0.21))
+		end
 		for _, style in { "masonry", "metal", "wood", "glass" } do
 			made.holes[style] = {}
 			for i = 1, 2 do
@@ -304,6 +333,42 @@ local IMPACT = {
 
 local function scatter(normal: Vector3, spread: number): Vector3
 	return (normal + random:NextUnitVector() * spread).Unit
+end
+
+function WeaponFx.wound(size: number): Part?
+	local shared = images()
+	if not shared then
+		return nil
+	end
+	local plate = ghost("Wound", Vector3.new(size, size, 0.001))
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(96, 96)
+	gui.LightInfluence = 1
+	local label = Instance.new("ImageLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.ImageContent = shared.wounds[random:NextInteger(1, #shared.wounds)]
+	label.Parent = gui
+	gui.Parent = plate
+	return plate
+end
+
+function WeaponFx.blood(position: Vector3, normal: Vector3, direction: Vector3, scale: number)
+	local dark, bright = Color3.fromRGB(96, 6, 6), Color3.fromRGB(150, 16, 12)
+	for _ = 1, math.max(1, math.round(3 * scale)) do
+		puff(position + normal * 0.08, scatter(normal, 0.6) * range(2, 6), dark:Lerp(bright, random:NextNumber()),
+			range(0.12, 0.22), range(0.5, 1) * (0.6 + scale * 0.4), range(0.25, 0.5), range(0.6, 0.85), -5)
+	end
+	puff(position + direction * 1.1, direction * range(4, 8), dark, 0.15, range(0.6, 1) * scale + 0.2,
+		range(0.25, 0.45), 0.55, -6)
+	for _ = 1, math.max(1, math.round(6 * scale)) do
+		local size = range(0.035, 0.08)
+		chunk(position + normal * 0.12, scatter(normal, 0.85) * range(5, 14) + UP * range(1, 6),
+			dark:Lerp(bright, random:NextNumber()), Enum.Material.SmoothPlastic,
+			Vector3.new(size, size, size * range(1, 2)), range(0.7, 1.3))
+	end
 end
 
 local function addHole(hit: RaycastResult, style: string, color: Color3, size: number)
