@@ -3,7 +3,7 @@ local HealthBar = {}
 local SEGMENTS = 10
 local HOLD = 0.35
 local DRAIN = 6
-local LEFT, WIDTH, TOP, HEIGHT = 0.49, 0.5, 0.375, 0.25
+local LEFT, WIDTH, TOP, HEIGHT = 0.14, 0.83, 0.25, 0.25
 
 local function make(class: string, props: { [string]: any }, parent: Instance): any
 	local object = Instance.new(class)
@@ -34,7 +34,7 @@ end
 
 function HealthBar.create(head: BasePart, model: Model)
 	local gui = make("BillboardGui", {
-		Name = "HealthBar", Adornee = head, Size = UDim2.fromScale(5.8, 0.8), StudsOffsetWorldSpace = Vector3.new(0, 1.45, 0),
+		Name = "HealthBar", Adornee = head, Size = UDim2.fromScale(3.5, 0.8), StudsOffsetWorldSpace = Vector3.new(0, 1.45, 0),
 		LightInfluence = 0, MaxDistance = 90, Enabled = false, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	}, model)
 
@@ -52,12 +52,18 @@ function HealthBar.create(head: BasePart, model: Model)
 		}, glow)
 	end
 
-	local label = make("TextLabel", {
-		Position = UDim2.fromScale(0, 0.1875), Size = UDim2.fromScale(0.43, 0.625), BackgroundTransparency = 1,
-		Text = "ZOMBIE", TextScaled = true, TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamBlack,
-		TextColor3 = Color3.fromRGB(245, 232, 230), ZIndex = 3,
+	make("TextLabel", {
+		Position = UDim2.fromScale(LEFT, TOP + HEIGHT + 0.05), Size = UDim2.fromScale(0.4, 0.24), BackgroundTransparency = 1,
+		Text = "ZOMBIE", TextScaled = true, TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.Gotham,
+		TextColor3 = Color3.fromRGB(245, 232, 230), TextStrokeColor3 = Color3.fromRGB(40, 0, 0), TextStrokeTransparency = 0.5,
+		ZIndex = 3,
 	}, gui)
-	make("UIStroke", { Color = Color3.fromRGB(40, 0, 0), Thickness = 1.5 }, label)
+
+	local diamond = frame(gui, UDim2.fromScale(0.057, TOP + HEIGHT / 2), UDim2.fromScale(0.069, 0.3), Color3.new(1, 1, 1), 0, 3)
+	diamond.AnchorPoint = Vector2.new(0.5, 0.5)
+	diamond.Rotation = 45
+	shade(diamond, Color3.fromRGB(255, 104, 88), Color3.fromRGB(232, 30, 30), Color3.fromRGB(148, 4, 14))
+	make("UIStroke", { Color = Color3.fromRGB(8, 0, 0), Thickness = 1.5, LineJoinMode = Enum.LineJoinMode.Miter }, diamond)
 
 	local back = frame(gui, UDim2.fromScale(LEFT, TOP), UDim2.fromScale(WIDTH, HEIGHT), Color3.fromRGB(22, 6, 7), 0.15, 2)
 	make("UIStroke", { Color = Color3.fromRGB(8, 0, 0), Thickness = 1.5, LineJoinMode = Enum.LineJoinMode.Miter }, back)
@@ -81,6 +87,7 @@ function HealthBar.create(head: BasePart, model: Model)
 			table.insert(faded, { object = object, key = "BackgroundTransparency", base = object.BackgroundTransparency })
 			if object:IsA("TextLabel") then
 				table.insert(faded, { object = object, key = "TextTransparency", base = 0 })
+				table.insert(faded, { object = object, key = "TextStrokeTransparency", base = object.TextStrokeTransparency })
 			end
 		elseif object:IsA("UIStroke") then
 			table.insert(faded, { object = object, key = "Transparency", base = 0 })
