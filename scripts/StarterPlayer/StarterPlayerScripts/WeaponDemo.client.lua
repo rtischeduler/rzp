@@ -164,6 +164,7 @@ gui.Parent = player:WaitForChild("PlayerGui")
 
 Hud.start()
 task.spawn(WeaponFx.prepare)
+task.spawn(Weapons.preload, names[index])
 task.spawn(refresh)
 
 -- sway: the gun lags behind the view on damped springs, bobs with footsteps and breathes when still

@@ -18,6 +18,7 @@ Weapons.active = nil -- the weapon last stepped; MotionBlur draws its streaks
 Weapons.Fps = { FIRE = 11, RELOAD = 9, TAKE_OUT = 8, PUT_OUT = 8 } -- animation frames per second
 Weapons.DefaultFps = 8
 Weapons.Blend = 0.14 -- seconds to ease from the old pose into a new animation
+Weapons.Fetches = 8
 
 local function unpack64(text: string): buffer
 	return EncodingService:DecompressBuffer(
@@ -222,12 +223,95 @@ local function localPart(self, start: number, group, low: Vector3, high: Vector3
 	return AssetService:CreateMeshPartAsync(Content.fromObject(mesh)), mesh
 end
 
+local templates: { [string]: MeshPart } = {}
+local pending: { [string]: { thread } } = {}
+
+local function template(uri: string): MeshPart
+	if templates[uri] then
+		return templates[uri]
+	end
+	local waiting = pending[uri]
+	if waiting then
+		table.insert(waiting, coroutine.running())
+		local ok, result = coroutine.yield()
+		if not ok then
+			error(result, 0)
+		end
+		return result
+	end
+	local queue = {}
+	pending[uri] = queue
+	local ok, result = pcall(function()
+		return AssetService:CreateMeshPartAsync(Content.fromUri(uri))
+	end)
+	if ok then
+		templates[uri] = result
+	end
+	pending[uri] = nil
+	for _, thread in queue do
+		task.spawn(thread, ok, result)
+	end
+	if not ok then
+		error(result, 0)
+	end
+	return result
+end
+
+local function fetch(uris: { string })
+	local at, active = 0, math.min(#uris, Weapons.Fetches)
+	local caller: thread? = nil
+	local function work()
+		while at < #uris do
+			at += 1
+			pcall(template, uris[at])
+		end
+		active -= 1
+		if active == 0 and caller then
+			task.spawn(caller)
+		end
+	end
+	for _ = 1, active do
+		task.spawn(work)
+	end
+	if active > 0 then
+		caller = coroutine.running()
+		coroutine.yield()
+	end
+end
+
+local function meshes(info, uris: { string })
+	local rigid = info.rigid
+	if rigid and rigid.uploaded then
+		for _, group in rigid.groups do
+			if group.mesh and not table.find(uris, group.mesh) then
+				table.insert(uris, group.mesh)
+			end
+		end
+	end
+end
+
+function Weapons.preload(first: string?)
+	local names = Weapons.list()
+	local start = table.find(names, first) or 1
+	local uris = {}
+	for offset = 0, #names - 1 do
+		local name = names[(start - 1 + offset) % #names + 1]
+		if name:sub(1, 2) == "v_" then
+			meshes(require(data[name]), uris)
+		end
+	end
+	fetch(uris)
+end
+
 local function buildParts(self)
 	local rigid = self.info.rigid
 	if not (rigid and rigid.uploaded) then
 		return
 	end
 	local start = self.triangles - rigid.triangles
+	local uris = {}
+	meshes(self.info, uris)
+	fetch(uris)
 	for _, group in rigid.groups do
 		local ids, used = {}, {}
 		local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
@@ -266,7 +350,7 @@ local function buildParts(self)
 			if not group.mesh then
 				return localPart(self, start, group, low, high)
 			end
-			return AssetService:CreateMeshPartAsync(Content.fromUri(group.mesh)), nil
+			return template(group.mesh):Clone(), nil
 		end)
 		if not built then
 			-- only this piece falls back to the textured mesh
