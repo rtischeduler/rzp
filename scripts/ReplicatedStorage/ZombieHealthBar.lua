@@ -63,10 +63,8 @@ function HealthBar.create(head: BasePart, model: Model)
 	diamond.AnchorPoint = Vector2.new(0.5, 0.5)
 	diamond.Rotation = 45
 	shade(diamond, Color3.fromRGB(255, 104, 88), Color3.fromRGB(232, 30, 30), Color3.fromRGB(148, 4, 14))
-	make("UIStroke", { Color = Color3.fromRGB(8, 0, 0), Thickness = 1.5, LineJoinMode = Enum.LineJoinMode.Miter }, diamond)
 
 	local back = frame(gui, UDim2.fromScale(LEFT, TOP), UDim2.fromScale(WIDTH, HEIGHT), Color3.fromRGB(22, 6, 7), 0.15, 2)
-	make("UIStroke", { Color = Color3.fromRGB(8, 0, 0), Thickness = 1.5, LineJoinMode = Enum.LineJoinMode.Miter }, back)
 
 	local trail = frame(back, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Color3.new(1, 1, 1), 0, 3)
 	shade(trail, Color3.fromRGB(148, 38, 34), Color3.fromRGB(112, 16, 18), Color3.fromRGB(66, 4, 8))
@@ -89,8 +87,6 @@ function HealthBar.create(head: BasePart, model: Model)
 				table.insert(faded, { object = object, key = "TextTransparency", base = 0 })
 				table.insert(faded, { object = object, key = "TextStrokeTransparency", base = object.TextStrokeTransparency })
 			end
-		elseif object:IsA("UIStroke") then
-			table.insert(faded, { object = object, key = "Transparency", base = 0 })
 		end
 	end
 
