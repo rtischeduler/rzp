@@ -1,6 +1,7 @@
 local AssetService = game:GetService("AssetService")
 local RunService = game:GetService("RunService")
 local Aim = require(game:GetService("ReplicatedStorage"):WaitForChild("Aim"))
+local Casings = require(game:GetService("ReplicatedStorage"):WaitForChild("Casings"))
 
 local WeaponFx = {}
 
@@ -531,6 +532,7 @@ local function wisps(dt: number)
 end
 
 function WeaponFx.prepare()
+	Casings.prepare()
 	images()
 end
 
@@ -539,6 +541,7 @@ function WeaponFx.fire(weapon)
 	if not profile or not weapon.body or not weapon.body.part.Parent then
 		return
 	end
+	Casings.fired(weapon)
 	flash(weapon, profile)
 	muzzleSmoke(weapon, profile)
 	if string.find(weapon.name, "panzer", 1, true) then
@@ -565,6 +568,10 @@ function WeaponFx.fire(weapon)
 		end
 	end
 	return struck
+end
+
+function WeaponFx.reload(weapon, duration: number)
+	Casings.reload(weapon, duration)
 end
 
 local function step(dt: number)

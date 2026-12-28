@@ -64,6 +64,7 @@ local function act(action: string)
 			Movement.suspend(duration)
 			Aim.suspend(duration)
 			WeaponFeel.reload(duration)
+			WeaponFx.reload(weapon, duration)
 			FireControl.cancel(trigger)
 			reloadUntil = os.clock() + duration
 		end
