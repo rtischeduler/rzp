@@ -5,6 +5,8 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Model = require(ReplicatedStorage:WaitForChild("ZombieModel"))
 local WeaponFx = require(ReplicatedStorage:WaitForChild("WeaponFx"))
+local Gore = require(ReplicatedStorage:WaitForChild("Gore"))
+local GoreMath = require(ReplicatedStorage:WaitForChild("GoreMath"))
 
 local COUNT = 5
 local HEALTH = 150
@@ -27,6 +29,7 @@ local list = {}
 local folder: Folder
 local params = RaycastParams.new()
 local waiting = 0
+local ready = false
 
 local function v(x: number, y: number, z: number): Vector3
 	return Vector3.new(x, y, z)
@@ -245,8 +248,10 @@ end
 
 local function pose(z, dt: number)
 	local dead = z.dead
-	local fall = if dead then math.clamp(dead / 0.75, 0, 1) else 0
+	local death = z.death
+	local fall = if dead then math.clamp(dead / death.time, 0, 1) else 0
 	fall *= fall
+	local drop = if dead then math.clamp(dead / (death.time * death.buckle), 0, 1) ^ 2 else 0
 	local body = CFrame.new(z.position) * CFrame.Angles(0, z.yaw, 0)
 	local turn = body.Rotation
 	local cycle = z.phase * math.pi * 2
@@ -269,9 +274,10 @@ local function pose(z, dt: number)
 	end
 	local height = math.sqrt(math.max(HIP * HIP - stretch * stretch, 2.6)) - limp - math.abs(z.sag.x) * 0.5
 	if dead then
-		forward = forward * (1 - fall) + z.fall * 1.56 * fall
-		height = height * (1 - fall) + 0.55 * fall
-		roll = roll * (1 - fall) + z.fallRoll * fall
+		forward = forward * (1 - fall) + death.pitch * fall
+		height = height * (1 - drop) + 0.55 * drop
+		roll = roll * (1 - fall) + death.roll * fall
+		twist += death.spin * fall
 	end
 
 	local ground = floorAt(z.position, 2.5) or z.position.Y
@@ -300,7 +306,8 @@ local function pose(z, dt: number)
 		local shoulder = solve(z, mid, joint - mid, (joint - mid).Magnitude, 0.45)
 		local wanted = armPose(z, side)
 		if dead then
-			wanted = wanted:Lerp(v(side * 0.8, -0.5, 0), fall)
+			local o = if side < 0 then 0 else 3
+			wanted = wanted:Lerp(v(side * death.arms[o + 1], death.arms[o + 2], death.arms[o + 3]), fall)
 		end
 		z.arms[side] = z.arms[side]:Lerp(wanted, blend)
 		local flinch = v(0, z.flinch[side].x * 0.6, z.flinch[side].x)
@@ -317,7 +324,7 @@ local function pose(z, dt: number)
 		local reach = math.clamp(d.Magnitude, 1.45, LEG)
 		local line = if d.Magnitude > 1e-3 then d.Unit else -UP
 		if dead then
-			line = line:Lerp(turn:VectorToWorldSpace(v(side * 0.25, -0.1, z.fall)).Unit, fall).Unit
+			line = line:Lerp(turn:VectorToWorldSpace(v(side * 0.25 + death.drift, -0.1, if death.pitch > 0 then 1 else -1)).Unit, fall).Unit
 			reach = LEG
 		end
 		local _, leg = solve(z, hip, line, reach - 0.45, 0.45)
@@ -325,9 +332,16 @@ local function pose(z, dt: number)
 	end
 
 	z.axis = pelvis
-	for i, piece in z.pieces do
-		z.parts[i] = piece.part
-		z.cframes[i] = frames[piece.bone] * piece.offset
+	table.clear(z.parts)
+	table.clear(z.cframes)
+	for _, piece in z.pieces do
+		local frame = frames[piece.bone]
+		table.insert(z.parts, piece.part)
+		table.insert(z.cframes, frame * piece.offset)
+		for _, part in piece.visuals do
+			table.insert(z.parts, part)
+			table.insert(z.cframes, frame * piece.base)
+		end
 	end
 	workspace:BulkMoveTo(z.parts, z.cframes, Enum.BulkMoveMode.FireCFrameChanged)
 end
@@ -356,6 +370,9 @@ end
 
 local function spawnZombie(at: Vector3, toward: Vector3)
 	local model, pieces = Model.create()
+	for _, piece in pieces do
+		Gore.dress(piece, model)
+	end
 	local humanoid = Instance.new("Humanoid")
 	humanoid.RequiresNeck = false
 	humanoid.BreakJointsOnDeath = false
@@ -375,7 +392,7 @@ local function spawnZombie(at: Vector3, toward: Vector3)
 		twist = spring(), lean = spring(), roll = spring(), sag = spring(), nod = spring(), turnHead = spring(),
 		flinch = { [-1] = spring(), [1] = spring() },
 		arms = { [-1] = -UP, [1] = -UP },
-		push = Vector3.zero, blocks = {}, repath = 0, cooldown = 0, axis = at + UP * HIP,
+		push = Vector3.zero, hurt = {}, blocks = {}, repath = 0, cooldown = 0, axis = at + UP * HIP,
 	}
 	z.feet = { { side = -1, at = Vector3.zero }, { side = 1, at = Vector3.zero } }
 	for _, foot in z.feet do
@@ -393,7 +410,7 @@ local function damageFor(name: string, pellets: number): number
 	return DAMAGE[name] or 34
 end
 
-function Zombies.hit(result: RaycastResult, direction: Vector3, weapon: string, pellets: number)
+function Zombies.hit(result: RaycastResult, direction: Vector3, weapon: string, pellets: number, bullet: { [any]: boolean }?)
 	local model = result.Instance:FindFirstAncestorOfClass("Model")
 	local z
 	for _, other in list do
@@ -402,7 +419,8 @@ function Zombies.hit(result: RaycastResult, direction: Vector3, weapon: string, 
 			break
 		end
 	end
-	if not z or z.dead then
+	-- the rest of a shotgun blast still tears up a body it has just killed
+	if not z or (z.dead and (pellets == 1 or z.dead > 0)) then
 		return
 	end
 	local bone = result.Instance:GetAttribute("Bone") or "chest"
@@ -426,15 +444,33 @@ function Zombies.hit(result: RaycastResult, direction: Vector3, weapon: string, 
 		z.sag.v += 5 * force
 		z.roll.v += -side * 2.5 * force
 	end
-	z.humanoid.Health -= damageFor(weapon, pellets) * (if bone == "head" then 2.5 else 1)
-	if z.humanoid.Health <= 0 then
-		z.dead, z.attack = 0, nil
-		z.fall = if d.Z > 0 then -1 else 1
-		z.fallRoll = math.clamp(-r.X * 0.35, -0.35, 0.35)
-		z.push = flat(direction) * 5
-		for _, piece in z.pieces do
-			piece.part.CanQuery = false
+	local damage = damageFor(weapon, pellets)
+	-- a piercing bullet only takes health from each body once
+	if not (bullet and bullet[z]) then
+		if bullet then
+			bullet[z] = true
 		end
+		z.humanoid.Health -= damage * (if bone == "head" then 2.5 else 1)
+	end
+	local total = if pellets > 1 then SHOTGUN else damage
+	local lost = false
+	if GoreMath.hard(total, pellets) and GoreMath.wound(z.hurt, bone, damage) then
+		for _, piece in z.pieces do
+			if piece.bone == bone then
+				lost = Gore.blow(piece, z.model, folder, result.Position, direction)
+				break
+			end
+		end
+	end
+	if lost and (bone == "head" or string.find(bone, "thigh")) then
+		z.humanoid.Health = 0
+	end
+	if z.humanoid.Health <= 0 and not z.dead then
+		z.dead, z.attack = 0, nil
+		z.death = GoreMath.death(function()
+			return random:NextNumber()
+		end, if d.Z > 0 then 1 else -1)
+		z.push = flat(direction) * z.death.knock
 	end
 end
 
@@ -446,7 +482,7 @@ local function update(dt: number)
 		return
 	end
 	refreshParams()
-	if #list < COUNT and os.clock() >= waiting then
+	if ready and #list < COUNT and os.clock() >= waiting then
 		waiting = os.clock() + 1.5
 		local at = spawnPoint(root.Position)
 		if at then
@@ -473,6 +509,11 @@ local function update(dt: number)
 
 		local velocity = Vector3.zero
 		if z.dead then
+			if z.dead == 0 then
+				for _, piece in z.pieces do
+					piece.part.CanQuery = false
+				end
+			end
 			z.dead += dt
 		else
 			local to = flat(root.Position - z.position)
@@ -530,9 +571,12 @@ local function update(dt: number)
 		if z.dead and z.dead > 6 then
 			local fade = (z.dead - 6) / 1.5
 			for _, piece in z.pieces do
-				piece.part.Transparency = math.clamp(fade, 0, 1)
+				Gore.fade(piece, math.clamp(fade, 0, 1))
 			end
 			if fade >= 1 then
+				for _, piece in z.pieces do
+					Gore.destroy(piece)
+				end
 				z.model:Destroy()
 				table.remove(list, i)
 				waiting = os.clock() + 2
@@ -543,6 +587,7 @@ local function update(dt: number)
 			pose(z, dt)
 		end
 	end
+	Gore.step(dt, { folder, workspace.CurrentCamera, player.Character })
 end
 
 function Zombies.start()
@@ -553,7 +598,14 @@ function Zombies.start()
 	folder.Name = "Zombies"
 	folder.Parent = workspace
 	WeaponFx.onFlesh = Zombies.hit
+	WeaponFx.pierce = function(weapon: string, pellets: number): number
+		return GoreMath.pierce(damageFor(weapon, pellets), pellets)
+	end
 	waiting = os.clock() + 1
+	task.spawn(function()
+		Gore.prepare()
+		ready = true
+	end)
 	RunService:BindToRenderStep("Zombies", Enum.RenderPriority.Camera.Value - 1, update)
 end
 

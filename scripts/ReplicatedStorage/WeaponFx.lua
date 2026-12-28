@@ -3,6 +3,8 @@ local RunService = game:GetService("RunService")
 local Aim = require(game:GetService("ReplicatedStorage"):WaitForChild("Aim"))
 local Casings = require(game:GetService("ReplicatedStorage"):WaitForChild("Casings"))
 
+local GoreMath = require(game:GetService("ReplicatedStorage"):WaitForChild("GoreMath"))
+
 local WeaponFx = {}
 
 local MAX_HOLES = 64
@@ -400,7 +402,7 @@ local function impact(hit: RaycastResult, direction: Vector3, scale: number)
 	end
 end
 
-local function cast(origin: Vector3, direction: Vector3): RaycastResult?
+local function cast(origin: Vector3, direction: Vector3, passed: { Instance }?): RaycastResult?
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local ignore = { folder, workspace.CurrentCamera }
@@ -408,10 +410,14 @@ local function cast(origin: Vector3, direction: Vector3): RaycastResult?
 	if character then
 		table.insert(ignore, character)
 	end
+	if passed then
+		table.move(passed, 1, #passed, #ignore + 1, ignore)
+	end
 	params.FilterDescendantsInstances = ignore
 	for _ = 1, 8 do
 		local hit = workspace:Raycast(origin, direction * RANGE, params)
-		if not hit or hit.Instance:IsA("Terrain") or hit.Instance.Transparency < 0.98 then
+		if not hit or hit.Instance:IsA("Terrain") or hit.Instance.Transparency < 0.98
+			or hit.Instance:GetAttribute("Bone") then
 			return hit
 		end
 		params:AddToFilter(hit.Instance)
@@ -554,17 +560,25 @@ function WeaponFx.fire(weapon)
 		local angle, off = range(0, math.pi * 2), math.sqrt(random:NextNumber()) * profile.spread
 		local direction = (camera.LookVector + camera.RightVector * math.cos(angle) * off
 			+ camera.UpVector * math.sin(angle) * off).Unit
-		local hit = cast(camera.Position, direction)
-		if hit then
+		-- heavy bullets carry on through flesh and stop at the first solid thing
+		local through = if WeaponFx.pierce then WeaponFx.pierce(weapon.name, pellets) else 1
+		local passed, bullet = {}, {}
+		for _ = 1, through do
+			local hit = cast(camera.Position, direction, passed)
+			if not hit then
+				break
+			end
 			local model = hit.Instance:FindFirstAncestorOfClass("Model")
 			local humanoid = model and model:FindFirstChildOfClass("Humanoid")
-			if humanoid and humanoid.Health > 0 then
-				struck = true
-				if WeaponFx.onFlesh then
-					WeaponFx.onFlesh(hit, direction, weapon.name, pellets)
-				end
+			if not humanoid then
+				impact(hit, direction, if pellets > 1 then 0.35 else 1)
+				break
 			end
-			impact(hit, direction, if pellets > 1 then 0.35 else 1)
+			struck = true
+			table.insert(passed, hit.Instance)
+			if WeaponFx.onFlesh then
+				WeaponFx.onFlesh(hit, direction, weapon.name, pellets, bullet)
+			end
 		end
 	end
 	return struck
