@@ -5,15 +5,16 @@ local RunService = game:GetService("RunService")
 local Casings = {}
 
 local MESHES = {
-	{ mesh = "rbxassetid://94839342164477", size = Vector3.new(1.1200, 1.0919, 2.3000), rot = CFrame.new(0, 0, 0, -1.00000, 0.00000, 0.00000, 0.00000, 1.00000, -0.00000, -0.00000, -0.00000, -1.00000) },
-	{ mesh = "rbxassetid://94413683921332", size = Vector3.new(1.2000, 1.1699, 4.8000), rot = CFrame.new(0, 0, 0, -1.00000, 0.00000, 0.00000, 0.00000, 1.00000, -0.00000, -0.00000, -0.00000, -1.00000) },
-	{ mesh = "rbxassetid://75634129178234", size = Vector3.new(1.4400, 1.4039, 2.7000), rot = CFrame.new(0, 0, 0, -1.00000, 0.00000, 0.00000, 0.00000, 1.00000, -0.00000, -0.00000, -0.00000, -1.00000) },
-	{ mesh = "rbxassetid://134510379402365", size = Vector3.new(1.6000, 1.5599, 1.3000), rot = CFrame.new(0, 0, 0, -1.00000, 0.00000, 0.00000, 0.00000, 1.00000, -0.00000, -0.00000, -0.00000, -1.00000) },
+	{ mesh = "rbxassetid://85397544258700", size = Vector3.new(1.1200, 1.0919, 2.3000), rot = CFrame.new(0, 0, 0, -1.00000, 0.00000, 0.00000, 0.00000, 1.00000, -0.00000, -0.00000, -0.00000, -1.00000) },
+	{ mesh = "rbxassetid://128599205933755", size = Vector3.new(1.2000, 1.1699, 4.8000), rot = CFrame.new(0, 0, 0, -1.00000, 0.00000, 0.00000, 0.00000, 1.00000, -0.00000, -0.00000, -0.00000, -1.00000) },
+	{ mesh = "rbxassetid://135809574237553", size = Vector3.new(1.4400, 1.4039, 2.7000), rot = CFrame.new(0, 0, 0, -1.00000, 0.00000, 0.00000, 0.00000, 1.00000, -0.00000, -0.00000, -0.00000, -1.00000) },
+	{ mesh = "rbxassetid://106728979742444", size = Vector3.new(1.6000, 1.5599, 1.3000), rot = CFrame.new(0, 0, 0, -1.00000, 0.00000, 0.00000, 0.00000, 1.00000, -0.00000, -0.00000, -0.00000, -1.00000) },
 }
 
 local BRASS = Color3.fromRGB(196, 154, 72)
 local HULL = Color3.fromRGB(150, 28, 24)
-local SIZE = 1.7 / 32
+local SIZE = 1.2 / 32
+local NEAR = 0.45
 local STAY = 6
 local FADE = 1.5
 local LIMIT = 90
@@ -116,7 +117,10 @@ local function piece(spec, radius: number, scale: number): (BasePart, CFrame)
 end
 
 local function place(casing)
+	local view = workspace.CurrentCamera.CFrame
+	local close = view:PointToObjectSpace(casing.cframe.Position).Z > -NEAR
 	for _, item in casing.items do
+		item.part.LocalTransparencyModifier = if close then 1 else 0
 		item.part.CFrame = casing.cframe * item.offset
 	end
 end
@@ -153,8 +157,9 @@ local function eject(weapon, info)
 	local v = anchor(weapon, info)
 	local frame = body.part.CFrame
 	local position = frame:PointToWorldSpace((info.port + weapon.current[v] - weapon:Rest(v)) * weapon.scale)
-	local velocity = frame.RightVector * random:NextNumber(5, 8) + frame.UpVector * random:NextNumber(3, 6)
-		- frame.LookVector * random:NextNumber(-1, 1.5)
+	local view = workspace.CurrentCamera.CFrame
+	local velocity = view.RightVector * random:NextNumber(6, 9) + view.UpVector * random:NextNumber(2, 4)
+		+ view.LookVector * random:NextNumber(4, 6)
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if root then
@@ -278,6 +283,7 @@ local function step(dt: number)
 			continue
 		end
 		casing.rest += dt
+		place(casing)
 		if casing.rest >= STAY + FADE then
 			remove(i)
 		elseif casing.rest > STAY then
