@@ -476,6 +476,53 @@ function Zombies.hit(result: RaycastResult, direction: Vector3, weapon: string, 
 	end
 end
 
+function Zombies.blast(center: Vector3)
+	local reach, gib = 16, 6.5
+	local cover = RaycastParams.new()
+	cover.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore = { folder, workspace.CurrentCamera, workspace:FindFirstChild("WeaponFx") }
+	if Players.LocalPlayer.Character then
+		table.insert(ignore, Players.LocalPlayer.Character)
+	end
+	cover.FilterDescendantsInstances = ignore
+	cover.RespectCanCollide = true
+	for _, z in list do
+		local chest = if z.dead then z.pieces[2].part.Position else z.position + UP * 2.5
+		local offset = chest - center
+		local distance = offset.Magnitude
+		if distance > reach or workspace:Raycast(center, offset, cover) then
+			continue
+		end
+		local direction = if distance > 0.1 then offset.Unit else UP
+		local power = 1 - distance / reach
+		if z.dead then
+			if z.doll and not z.doll.frozen then
+				for _, piece in z.pieces do
+					piece.part:ApplyImpulse((direction + UP * 0.6) * 30 * power * piece.part.AssemblyMass)
+				end
+			end
+			continue
+		end
+		z.humanoid.Health -= 300 * power
+		WeaponFx.blood(chest - direction * 0.6, -direction, direction, 1)
+		if distance < gib then
+			for _, piece in z.pieces do
+				if random:NextNumber() < 0.45 then
+					Gore.blow(piece, z.model, folder, piece.part.Position - direction * 0.4, direction)
+				end
+			end
+			z.humanoid.Health = 0
+		end
+		if z.humanoid.Health <= 0 then
+			z.dead, z.attack = 0, nil
+			z.shot = { direction = direction, bone = "chest", force = 2 + power * 4, lift = 10 + power * 28 }
+		else
+			z.push += flat(direction) * 30 * power
+			z.lean.v += 8 * power
+		end
+	end
+end
+
 local function update(dt: number)
 	dt = math.min(dt, 1 / 20)
 	local player = Players.LocalPlayer
@@ -624,6 +671,7 @@ function Zombies.start()
 	folder.Name = "Zombies"
 	folder.Parent = workspace
 	WeaponFx.onFlesh = Zombies.hit
+	WeaponFx.onBlast = Zombies.blast
 	WeaponFx.pierce = function(weapon: string, pellets: number): number
 		return GoreMath.pierce(damageFor(weapon, pellets), pellets)
 	end

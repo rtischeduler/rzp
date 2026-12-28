@@ -115,7 +115,7 @@ function Ragdoll.start(pieces, model: Model, shot, velocity: Vector3, character:
 	for _, piece in pieces do
 		local part = piece.part
 		part.Anchored, part.CanCollide = false, true
-		local own = carry
+		local own = carry + Vector3.yAxis * (shot.lift or 0)
 		local spin = random:NextUnitVector() * random:NextNumber(0.5, 3)
 		if piece == torso then
 			own += Vector3.yAxis * random:NextNumber(-8, -2)
@@ -124,6 +124,9 @@ function Ragdoll.start(pieces, model: Model, shot, velocity: Vector3, character:
 			own += direction * random:NextNumber(1, 4)
 		elseif string.find(piece.bone, "thigh") then
 			own = velocity * 0.5 - direction * random:NextNumber(0, 4) + random:NextUnitVector() * 2
+			if shot.lift then
+				own = carry + Vector3.yAxis * shot.lift + random:NextUnitVector() * 6
+			end
 		else
 			own += random:NextUnitVector() * random:NextNumber(2, 7)
 		end

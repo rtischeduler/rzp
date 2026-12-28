@@ -1,4 +1,4 @@
--- Test viewer, shown on join in locked first person. Touch buttons, or Q/E change, hold to fire (mouse, F, R2), R reload, V hide
+-- Test viewer, shown on join in locked first person. Touch buttons, or Q/E change, hold to fire (mouse, F, R2), R reload, G grenade (or R1), V hide
 -- Dual wields: left click or L2 fires the left gun, right click or R2 the right one
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -14,10 +14,11 @@ local WallLean = require(game:GetService("ReplicatedStorage"):WaitForChild("Wall
 local Movement = require(game:GetService("ReplicatedStorage"):WaitForChild("Movement"))
 local Aim = require(game:GetService("ReplicatedStorage"):WaitForChild("Aim"))
 local FireControl = require(game:GetService("ReplicatedStorage"):WaitForChild("FireControl"))
+local Grenade = require(game:GetService("ReplicatedStorage"):WaitForChild("Grenade"))
 
 local names = {}
 for _, name in Weapons.list() do
-	if name:sub(1, 2) == "v_" and not name:find("_left$") then
+	if name:sub(1, 2) == "v_" and not name:find("_left$") and name ~= "v_grenade" then
 		table.insert(names, name)
 	end
 end
@@ -79,8 +80,22 @@ local function refresh()
 	loading = false
 end
 
+local function throw()
+	if loading or os.clock() < reloadUntil or not Grenade.begin() then
+		return
+	end
+	Movement.suspend(1.4)
+	Aim.suspend(1.4)
+	FireControl.cancel(triggers.right)
+	FireControl.cancel(triggers.left)
+end
+
 local function act(action: string)
-	if action == "toggle" then
+	if Grenade.busy() then
+		return
+	elseif action == "grenade" then
+		throw()
+	elseif action == "toggle" then
 		shown = not shown
 		refresh()
 	elseif shown and (action == "previous" or action == "next") then
@@ -115,7 +130,7 @@ end
 
 local function shootHand(gun, side: string, dt: number)
 	local now = os.clock()
-	if not (gun and gun.body and shown and now >= reloadUntil) then
+	if not (gun and gun.body and shown and now >= reloadUntil) or Grenade.busy() then
 		return
 	end
 	local name = string.gsub(gun.name, "_left$", "_right")
@@ -172,13 +187,13 @@ end
 
 local KEYS = {
 	[Enum.KeyCode.V] = "toggle", [Enum.KeyCode.Q] = "previous", [Enum.KeyCode.E] = "next",
-	[Enum.KeyCode.R] = "reload",
+	[Enum.KeyCode.R] = "reload", [Enum.KeyCode.G] = "grenade", [Enum.KeyCode.ButtonR1] = "grenade",
 }
 UserInputService.InputBegan:Connect(function(input, processed)
 	local side = sideFor(input)
 	if side and (not processed or input.KeyCode == Enum.KeyCode.ButtonL2) then
 		press(input, side)
-	elseif KEYS[input.KeyCode] and not processed then
+	elseif KEYS[input.KeyCode] and (not processed or input.KeyCode == Enum.KeyCode.ButtonR1) then
 		act(KEYS[input.KeyCode])
 	end
 end)
@@ -198,7 +213,7 @@ end)
 local gui = Instance.new("ScreenGui")
 gui.Name = "WeaponButtons"
 gui.ResetOnSpawn = false
-for i, button in { { "<", "previous" }, { ">", "next" }, { "Reload", "reload" }, { "Fire", "fire" }, { "Fire L", "fireleft" } } do
+for i, button in { { "<", "previous" }, { ">", "next" }, { "Reload", "reload" }, { "Fire", "fire" }, { "Fire L", "fireleft" }, { "Grenade", "grenade" } } do
 	local b = Instance.new("TextButton")
 	b.Name = button[2]
 	b.Text = button[1]
@@ -291,15 +306,16 @@ RunService:BindToRenderStep("WeaponDemo", Enum.RenderPriority.Camera.Value + 2, 
 	Aim.update(dt, if weapon and weapon.body and not dual() then weapon else nil)
 	Movement.apply(dt)
 	Hud.update(shown and weapon ~= nil and weapon.body ~= nil, Aim.amount)
+	local eye = workspace.CurrentCamera.CFrame
 	if weapon and weapon.body then
-		local eye = workspace.CurrentCamera.CFrame
 		local swayed = sway(dt, eye):Lerp(eye, 0.8 * Aim.amount) -- steadier while aiming
 		local cf = Aim.gun(Movement.gun(WeaponFeel.gun(swayed)))
-		local placed = WallLean.gun(cf)
+		local placed = WallLean.gun(cf) * CFrame.new(0, -3 * Grenade.lowered(), 0)
 		if weapon.partner then
 			weapon.partner:Step(dt, placed)
 		end
 		weapon:Step(dt, placed)
 		shoot(dt)
 	end
+	Grenade.step(dt, eye)
 end)

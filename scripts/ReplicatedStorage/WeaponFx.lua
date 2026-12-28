@@ -184,6 +184,21 @@ local function woundImage(seed: number): EditableImage
 	end)
 end
 
+local function scorchImage(seed: number): EditableImage
+	return paint(192, function(x, y)
+		local r = math.sqrt(x * x + y * y)
+		local angle = math.atan2(y, x)
+		local rays = fbm(math.cos(angle) * 5, math.sin(angle) * 5, seed)
+		local grain = fbm(x * 7, y * 7, seed + 19)
+		local edge = 0.66 + rays * 0.3 + grain * 0.12
+		local k = math.clamp((edge - r) / 0.42, 0, 1)
+		local fleck = if r < 0.96 and fbm(x * 13, y * 13, seed + 53) > 0.42 then 0.55 * (1 - r) else 0
+		local shade = 0.035 + math.max(0, r - 0.3) * 0.12 + grain * 0.05
+		local alpha = math.max(k * (0.9 + grain * 0.25), fleck) * math.clamp((1 - r) / 0.12, 0, 1)
+		return shade * 1.2, shade, shade * 0.85, alpha
+	end)
+end
+
 local art = nil
 local function images()
 	if art then
@@ -196,6 +211,7 @@ local function images()
 			made.flashes[i] = Content.fromObject(flashImage(i * 2.9 + 0.37))
 		end
 		made.glow = Content.fromObject(glowImage())
+		made.scorch = Content.fromObject(scorchImage(4.3))
 		for i = 1, 3 do
 			made.wounds[i] = Content.fromObject(woundImage(i * 5.7 + 0.21))
 		end
@@ -467,6 +483,148 @@ local function impact(hit: RaycastResult, direction: Vector3, scale: number)
 	end
 end
 
+local fireballs, scorches = {}, {}
+local shake = 0
+local MAX_SCORCHES = 8
+local SCORCH_HOLD = 14
+local SCORCH_FADE = 8
+
+local function scorch(hit: RaycastResult)
+	local shared = images()
+	if not shared then
+		return
+	end
+	local size = range(10, 12)
+	local plate = ghost("Scorch", Vector3.new(size, size, 0.001))
+	local at = hit.Position + hit.Normal * 0.025
+	plate.CFrame = CFrame.lookAt(at, at + hit.Normal, if math.abs(hit.Normal.Y) > 0.99 then Vector3.zAxis else UP)
+		* CFrame.Angles(0, 0, range(-math.pi, math.pi))
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(192, 192)
+	gui.LightInfluence = 1
+	local label = Instance.new("ImageLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.ImageContent = shared.scorch
+	label.Parent = gui
+	gui.Parent = plate
+	plate.Parent = folder
+	table.insert(scorches, { part = plate, label = label, age = 0 })
+	if #scorches > MAX_SCORCHES then
+		table.remove(scorches, 1).part:Destroy()
+	end
+end
+
+local function fireball(position: Vector3, velocity: Vector3, size: number, life: number)
+	local shared = images()
+	if not shared then
+		return
+	end
+	local at, board, label = sprite(shared.flashes[random:NextInteger(1, #shared.flashes)], size * 0.3, position)
+	board.LightInfluence = 0
+	board.Brightness = range(3, 6)
+	table.insert(fireballs, {
+		at = at, board = board, label = label, position = position, velocity = velocity, size = size,
+		age = 0, life = life, spin = range(-70, 70),
+	})
+end
+
+function WeaponFx.explode(position: Vector3)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore = { folder, workspace.CurrentCamera, workspace:FindFirstChild("Zombies") }
+	local player = game:GetService("Players").LocalPlayer
+	if player.Character then
+		table.insert(ignore, player.Character)
+	end
+	params.FilterDescendantsInstances = ignore
+	params.RespectCanCollide = true
+	local ground = workspace:Raycast(position + UP, -UP * 7, params)
+
+	local color, material = Color3.fromRGB(105, 92, 76), Enum.Material.Slate
+	if ground then
+		material = ground.Material
+		if ground.Instance:IsA("Terrain") then
+			local ok, result = pcall(ground.Instance.GetMaterialColor, ground.Instance, material)
+			if ok then
+				color = result
+			end
+		else
+			color = ground.Instance.Color
+		end
+		scorch(ground)
+	end
+	local center = position + UP * 0.8
+
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 160, 70)
+	light.Brightness, light.Range, light.Shadows = 14, 48, true
+	local lamp = Instance.new("Attachment")
+	lamp.Parent = holder
+	lamp.WorldPosition = center + UP
+	light.Parent = lamp
+	table.insert(fireballs, { at = lamp, light = light, age = 0, life = 0.4 })
+
+	fireball(center, Vector3.zero, 11, 0.18)
+	for _ = 1, 14 do
+		local out = random:NextUnitVector()
+		out = Vector3.new(out.X, math.abs(out.Y), out.Z)
+		fireball(center + out * range(0.3, 1.4), out * range(5, 16), range(3, 6.5), range(0.22, 0.5))
+	end
+	local dust = color:Lerp(Color3.fromRGB(150, 138, 120), 0.5)
+	for i = 1, 26 do
+		local angle = i / 26 * math.pi * 2 + range(-0.15, 0.15)
+		puff(position + UP * 0.3, Vector3.new(math.cos(angle), range(0.02, 0.18), math.sin(angle)) * range(18, 36),
+			dust, 1, range(3.5, 6), range(1.1, 2), range(0.45, 0.65), 0.5)
+	end
+	for _ = 1, 22 do
+		local shade = random:NextInteger(38, 105)
+		local out = random:NextUnitVector()
+		puff(center + out * range(0, 1.6), Vector3.new(out.X * 7, math.abs(out.Y) * 14 + 3, out.Z * 7),
+			Color3.fromRGB(shade, shade, shade), range(1.2, 2.5), range(5, 9), range(2.2, 4.5), range(0.5, 0.75), range(1.2, 3))
+	end
+	for _ = 1, 8 do
+		puff(position + UP * 0.5, Vector3.new(range(-2, 2), range(22, 42), range(-2, 2)), dust,
+			0.6, range(2, 3.5), range(0.9, 1.6), 0.7, -6)
+	end
+	for _ = 1, 40 do
+		local out = random:NextUnitVector()
+		spark(center, Vector3.new(out.X, math.abs(out.Y) + 0.1, out.Z) * range(30, 85))
+	end
+	for i = 1, 34 do
+		local base = if i <= 7 then range(0.3, 0.6) else range(0.08, 0.24)
+		local angle = range(0, math.pi * 2)
+		local shade = color:Lerp(Color3.new(0, 0, 0), range(0, 0.45))
+		chunk(position + Vector3.new(math.cos(angle) * range(0.2, 1.6), 0.4, math.sin(angle) * range(0.2, 1.6)),
+			Vector3.new(math.cos(angle) * range(5, 26), range(24, 62), math.sin(angle) * range(5, 26)),
+			shade, material, Vector3.new(base, base * range(0.45, 0.9), base * range(0.7, 1.5)), range(3, 5.5))
+	end
+
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if root then
+		shake = math.max(shake, math.clamp(1 - (root.Position - position).Magnitude / 60, 0, 1))
+	end
+	if WeaponFx.onBlast then
+		WeaponFx.onBlast(center)
+	end
+end
+
+local kicked = CFrame.identity
+RunService:BindToRenderStep("BlastShakeUndo", Enum.RenderPriority.Camera.Value - 1, function()
+	workspace.CurrentCamera.CFrame *= kicked:Inverse()
+	kicked = CFrame.identity
+end)
+RunService:BindToRenderStep("BlastShake", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
+	shake = math.max(shake - dt * 1.8, 0)
+	if shake > 0 then
+		local t, power = os.clock() * 24, shake * shake * 0.07
+		kicked = CFrame.Angles(math.noise(t, 1.5) * power, math.noise(t, 7.5) * power, math.noise(t, 13.5) * power * 1.4)
+		workspace.CurrentCamera.CFrame *= kicked
+	end
+end)
+
 local function cast(origin: Vector3, direction: Vector3, passed: { Instance }?): RaycastResult?
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -655,6 +813,36 @@ end
 
 local function step(dt: number)
 	wisps(dt)
+	for i = #fireballs, 1, -1 do
+		local f = fireballs[i]
+		f.age += dt
+		local t = f.age / f.life
+		if t >= 1 then
+			f.at:Destroy()
+			table.remove(fireballs, i)
+		elseif f.light then
+			f.light.Brightness = 14 * (1 - t) ^ 2
+		else
+			f.velocity *= math.exp(-dt * 6)
+			f.position += f.velocity * dt
+			f.at.WorldPosition = f.position
+			local size = f.size * (0.3 + 0.7 * (1 - (1 - t) ^ 3)) * 1.42
+			f.board.Size = UDim2.fromScale(size, size)
+			f.label.ImageTransparency = math.clamp(t ^ 1.6, 0, 1)
+			f.label.ImageColor3 = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(190, 70, 30), t)
+			f.label.Rotation += f.spin * dt
+		end
+	end
+	for i = #scorches, 1, -1 do
+		local s = scorches[i]
+		s.age += dt
+		local fade = math.clamp((s.age - SCORCH_HOLD) / SCORCH_FADE, 0, 1)
+		s.label.ImageTransparency = fade
+		if fade >= 1 then
+			s.part:Destroy()
+			table.remove(scorches, i)
+		end
+	end
 	for i = #flashes, 1, -1 do
 		local f = flashes[i]
 		f.age += dt
