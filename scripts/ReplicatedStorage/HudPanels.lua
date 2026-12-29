@@ -12,7 +12,9 @@ local HudPanels = {}
 
 local parts = nil
 local points = 500
-local shownSteps = -1
+local shownSteps = nil
+local ready = false
+local inputKind = Enum.UserInputType.Keyboard
 local ringImage: EditableImage? = nil
 
 local function segment(px, py, ax, ay, bx, by)
@@ -139,7 +141,7 @@ local function bulletShade(x, y, pixel)
 	bullet(pixel, x, y, { 54, 121 }, { 191, 209 }, 15)
 end
 
-local function ringShade(progress: number)
+local function ringShade(progress: number, active: boolean)
 	return function(x, y, pixel)
 		local dx, dy = x - 136, y - 136
 		local d = math.sqrt(dx * dx + dy * dy)
@@ -148,8 +150,12 @@ local function ringShade(progress: number)
 			return
 		end
 		local angle = (math.atan2(dx, -dy) / (math.pi * 2)) % 1
-		if progress < 1 and angle <= progress then
-			over(pixel, GOLD.R * 255, GOLD.G * 255, GOLD.B * 255, cover * 0.85)
+		if progress > 0 and angle <= progress then
+			if active then
+				over(pixel, 255, 232, 170, cover)
+			else
+				over(pixel, GOLD.R * 255, GOLD.G * 255, GOLD.B * 255, cover * 0.85)
+			end
 		else
 			over(pixel, 190, 185, 175, cover * 0.2)
 		end
@@ -282,7 +288,7 @@ local function buildArsenal(gui: ScreenGui, activate: () -> ())
 	button.Parent = panel
 	button.Activated:Connect(activate)
 
-	ringImage = canvas(272, 272, ringShade(1))
+	ringImage = canvas(272, 272, ringShade(0, false))
 	picture(button, ringImage, Vector2.new(136, 136), Vector2.zero)
 	local bullets = picture(button, canvas(272, 272, bulletShade), Vector2.new(136, 136), Vector2.zero)
 
@@ -300,6 +306,7 @@ local function buildArsenal(gui: ScreenGui, activate: () -> ())
 end
 
 local function prompts(kind: Enum.UserInputType)
+	inputKind = kind
 	if not parts then
 		return
 	end
@@ -308,7 +315,7 @@ local function prompts(kind: Enum.UserInputType)
 	for _, item in parts.pad do
 		item.Visible = pad
 	end
-	parts.single.Visible = not pad
+	parts.single.Visible = not pad and (not touch or ready)
 	parts.single:FindFirstChildOfClass("TextLabel").Text = if touch then "TAP" else "X"
 end
 
@@ -320,10 +327,10 @@ local function layout()
 	local scale = math.clamp(view.Y / 900, 0.55, 1.5)
 	parts.cardScale.Scale = scale
 	parts.arsenalScale.Scale = scale
-	if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+	if UserInputService.TouchEnabled then
 		parts.card.AnchorPoint = Vector2.new(0, 0)
 		parts.card.Position = UDim2.fromOffset(60, 64)
-		parts.arsenal.Position = UDim2.new(1, -210, 1, -12)
+		parts.arsenal.Position = UDim2.new(1, -12, 1, -8)
 	else
 		parts.card.AnchorPoint = Vector2.new(0, 1)
 		parts.card.Position = UDim2.new(0, 24, 1, -24)
@@ -360,30 +367,33 @@ function HudPanels.setPoints(value: number)
 	end
 end
 
-function HudPanels.update(armed: boolean, name: string, state, grenades: number, charge: number)
+function HudPanels.update(armed: boolean, name: string, state, grenades: number, charge: number, active: boolean)
 	if not parts then
 		return
 	end
 	parts.weapon.Visible = armed
 	parts.name.Text = string.upper(name)
-	parts.grenades.Text = tostring(grenades)
+	parts.grenades.Text = if active then "∞" else tostring(grenades)
 	if not state then
 		parts.clip.Text, parts.reserve.Text = "", ""
 	else
-		local infinite = state.size >= 999
+		local infinite = active or state.size >= 999
 		parts.clip.TextSize = if state.left then 42 else 60
 		parts.clip.Text = if infinite then "∞"
 			elseif state.left then `{state.left} | {state.right}`
 			else tostring(state.right)
 		parts.reserve.Text = if infinite then "" else tostring(state.reserve)
 	end
-	local steps = math.floor(charge * 60)
-	if steps ~= shownSteps then
-		shownSteps = steps
-		parts.bullets.ImageTransparency = if steps >= 60 then 0 else 0.6
+	local steps = if active then math.ceil(charge * 60) else math.floor(charge * 60 + 0.01)
+	local key = if active then -steps else steps
+	if key ~= shownSteps then
+		shownSteps = key
+		ready = not active and steps >= 60
+		parts.bullets.ImageTransparency = if active or ready then 0 else 0.6
 		if ringImage then
-			render(ringImage, ringShade(steps / 60))
+			render(ringImage, ringShade(steps / 60, active))
 		end
+		prompts(inputKind)
 	end
 end
 

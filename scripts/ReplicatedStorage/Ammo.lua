@@ -2,7 +2,8 @@ local Ammo = {}
 
 Ammo.MaxGrenades = 4
 Ammo.StartGrenades = 2
-Ammo.Recharge = 45
+Ammo.Kills = 10
+Ammo.Duration = 20
 
 local SIZES = {
 	v_colt = { 8, 32 }, v_357 = { 6, 80 }, v_bar = { 20, 140 }, v_browning = { 125, 375 }, v_fg = { 32, 192 },
@@ -30,7 +31,8 @@ local NAMES = {
 local states = {}
 
 Ammo.grenades = Ammo.StartGrenades
-Ammo.charge = 1
+Ammo.charge = 0
+Ammo.active = false
 
 function Ammo.title(name: string): string
 	return NAMES[name] or string.upper((string.gsub(string.gsub(name, "^v_", ""), "_", " ")))
@@ -53,6 +55,9 @@ function Ammo.get(name: string, dual: boolean?)
 end
 
 function Ammo.take(state, side: string): boolean
+	if Ammo.active then
+		return true
+	end
 	if state[side] <= 0 then
 		return false
 	end
@@ -63,7 +68,7 @@ function Ammo.take(state, side: string): boolean
 end
 
 function Ammo.empty(state): boolean
-	return state.right <= 0 and (state.left == nil or state.left <= 0)
+	return not Ammo.active and state.right <= 0 and (state.left == nil or state.left <= 0)
 end
 
 function Ammo.canReload(state): boolean
@@ -80,7 +85,17 @@ function Ammo.reload(state)
 	end
 end
 
+function Ammo.fill(state)
+	state.right = state.size
+	if state.left then
+		state.left = state.size
+	end
+end
+
 function Ammo.throw(): boolean
+	if Ammo.active then
+		return true
+	end
 	if Ammo.grenades <= 0 then
 		return false
 	end
@@ -88,22 +103,27 @@ function Ammo.throw(): boolean
 	return true
 end
 
+function Ammo.kill()
+	if not Ammo.active then
+		Ammo.charge = math.min(Ammo.charge + 1 / Ammo.Kills, 1)
+	end
+end
+
 function Ammo.step(dt: number)
-	Ammo.charge = math.min(Ammo.charge + dt / Ammo.Recharge, 1)
+	if Ammo.active then
+		Ammo.charge = math.max(Ammo.charge - dt / Ammo.Duration, 0)
+		Ammo.active = Ammo.charge > 0
+	end
 end
 
 function Ammo.ability(): boolean
-	if Ammo.charge < 1 then
+	if Ammo.active or Ammo.charge < 0.999 then
 		return false
 	end
-	Ammo.charge = 0
-	Ammo.grenades = Ammo.MaxGrenades
+	Ammo.charge = 1
+	Ammo.active = true
 	for _, state in states do
-		state.right = state.size
-		if state.left then
-			state.left = state.size
-		end
-		state.reserve = state.max
+		Ammo.fill(state)
 	end
 	return true
 end
@@ -111,7 +131,8 @@ end
 function Ammo.reset()
 	table.clear(states)
 	Ammo.grenades = Ammo.StartGrenades
-	Ammo.charge = 1
+	Ammo.charge = 0
+	Ammo.active = false
 end
 
 return Ammo

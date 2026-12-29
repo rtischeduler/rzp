@@ -10,6 +10,8 @@ local MoveMath = require(game:GetService("ReplicatedStorage"):WaitForChild("Move
 local Aim = require(game:GetService("ReplicatedStorage"):WaitForChild("Aim"))
 
 local WALK, SPRINT, AIMED = 12, 22, 8
+local TouchStyle = require(game:GetService("ReplicatedStorage"):WaitForChild("TouchStyle"))
+
 local RADIUS = 60
 local PIVOT = CFrame.new(0.12, -0.18, -0.35)
 local LIFT = 0.055 -- studs the view model is raised at all times
@@ -126,19 +128,6 @@ UserInputService.InputBegan:Connect(function(input)
 	end
 end)
 
-local function circle(size: number, transparency: number, parent: Instance): Frame
-	local frame = Instance.new("Frame")
-	frame.Size = UDim2.fromOffset(size, size)
-	frame.AnchorPoint = Vector2.new(0.5, 0.5)
-	frame.BackgroundColor3 = Color3.new(1, 1, 1)
-	frame.BackgroundTransparency = transparency
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
-	corner.Parent = frame
-	frame.Parent = parent
-	return frame
-end
-
 local function buildTouch()
 	-- hides the default thumbstick and jump button; LocalScripts may not set DevTouchMovementMode.
 	-- The new controls are built even if this fails.
@@ -160,13 +149,13 @@ local function buildTouch()
 	area.Position = UDim2.fromScale(0, 0.35)
 	area.Parent = gui
 
-	local base = circle(RADIUS * 2, 0.8, gui)
-	local knob = circle(RADIUS, 0.45, gui)
+	local base = TouchStyle.circle(gui, RADIUS * 2, 0.65, TouchStyle.Cream)
+	local knob = TouchStyle.circle(gui, RADIUS, 0.3, TouchStyle.Gold)
 	local marker = Instance.new("TextLabel")
 	marker.Text = "SPRINT"
-	marker.Font = Enum.Font.GothamBold
+	marker.FontFace = TouchStyle.Font
 	marker.TextSize = 14
-	marker.TextColor3 = Color3.new(1, 1, 1)
+	marker.TextColor3 = TouchStyle.Gold
 	marker.BackgroundTransparency = 1
 	marker.Size = UDim2.fromOffset(100, 20)
 	marker.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -216,19 +205,8 @@ local function buildTouch()
 		end
 	end)
 
-	local jump = Instance.new("TextButton")
-	jump.Text = "Jump"
-	jump.Font = Enum.Font.GothamBold
-	jump.TextSize = 18
-	jump.TextColor3 = Color3.new(1, 1, 1)
-	jump.BackgroundColor3 = Color3.new(0, 0, 0)
-	jump.BackgroundTransparency = 0.5
-	jump.Size = UDim2.fromOffset(80, 80)
-	jump.AnchorPoint = Vector2.new(1, 1)
-	jump.Position = UDim2.new(1, -28, 1, -28)
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
-	corner.Parent = jump
+	local jump = TouchStyle.button(gui, "jump")
+	TouchStyle.place(jump, 45, 150, 62)
 	jump.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch then
 			jumping = true
@@ -239,7 +217,6 @@ local function buildTouch()
 			end)
 		end
 	end)
-	jump.Parent = gui
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	RunService:BindToRenderStep("TouchMove", Enum.RenderPriority.Input.Value + 1, function()

@@ -10,6 +10,7 @@ local GoreMath = require(ReplicatedStorage:WaitForChild("GoreMath"))
 local Anim = require(ReplicatedStorage:WaitForChild("ZombieAnim"))
 local HealthBar = require(ReplicatedStorage:WaitForChild("ZombieHealthBar"))
 local Ragdoll = require(ReplicatedStorage:WaitForChild("ZombieRagdoll"))
+local Ammo = require(ReplicatedStorage:WaitForChild("Ammo"))
 
 local COUNT = 5
 local HEALTH = 150
@@ -472,6 +473,7 @@ function Zombies.hit(result: RaycastResult, direction: Vector3, weapon: string, 
 	end
 	if z.humanoid.Health <= 0 and not z.dead then
 		z.dead, z.attack = 0, nil
+		Ammo.kill()
 		z.shot = { direction = direction, bone = bone, force = if pellets > 1 then 1.8 else 1 }
 	end
 end
@@ -515,6 +517,7 @@ function Zombies.blast(center: Vector3)
 		end
 		if z.humanoid.Health <= 0 then
 			z.dead, z.attack = 0, nil
+			Ammo.kill()
 			z.shot = { direction = direction, bone = "chest", force = 2 + power * 4, lift = 10 + power * 28 }
 		else
 			z.push += flat(direction) * 30 * power

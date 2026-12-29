@@ -17,6 +17,7 @@ local FireControl = require(game:GetService("ReplicatedStorage"):WaitForChild("F
 local Grenade = require(game:GetService("ReplicatedStorage"):WaitForChild("Grenade"))
 local Ammo = require(game:GetService("ReplicatedStorage"):WaitForChild("Ammo"))
 local HudPanels = require(game:GetService("ReplicatedStorage"):WaitForChild("HudPanels"))
+local TouchStyle = require(game:GetService("ReplicatedStorage"):WaitForChild("TouchStyle"))
 
 local names = {}
 for _, name in Weapons.list() do
@@ -33,7 +34,7 @@ local reloadUntil = 0
 local pending = nil
 local lastShot = 0
 local bumper = false
-local fireButton: TextButton, leftButton: TextButton
+local leftButton: TextButton? = nil
 
 local function other(name: string): string?
 	local left, found = string.gsub(name, "_right$", "_left")
@@ -46,8 +47,9 @@ end
 
 local function label()
 	Aim.disabled = dual()
-	fireButton.Text = if dual() then "Fire R" else "Fire"
-	leftButton.Visible = dual()
+	if leftButton then
+		leftButton.Visible = dual()
+	end
 end
 
 local function ammo()
@@ -98,7 +100,7 @@ local function refresh()
 end
 
 local function throw()
-	if loading or os.clock() < reloadUntil or Ammo.grenades <= 0 or not Grenade.begin() then
+	if loading or os.clock() < reloadUntil or (Ammo.grenades <= 0 and not Ammo.active) or not Grenade.begin() then
 		return
 	end
 	Ammo.throw()
@@ -111,6 +113,7 @@ end
 local function ability()
 	if not Grenade.busy() and Ammo.ability() then
 		pending = nil
+		reloadUntil = 0
 	end
 end
 
@@ -167,7 +170,7 @@ local function shootHand(gun, side: string, dt: number)
 		return
 	end
 	local state = ammo()
-	if state and (state[side] or 0) <= 0 then
+	if state and not Ammo.active and (state[side] or 0) <= 0 then
 		if holding(side) then
 			FireControl.cancel(triggers[side])
 			act("reload")
@@ -268,45 +271,40 @@ UserInputService.WindowFocusReleased:Connect(function()
 	table.clear(held)
 end)
 
--- on-screen buttons, above the mobile jump button
-local gui = Instance.new("ScreenGui")
-gui.Name = "WeaponButtons"
-gui.ResetOnSpawn = false
-for i, button in { { "<", "previous" }, { ">", "next" }, { "Reload", "reload" }, { "Fire", "fire" }, { "Fire L", "fireleft" }, { "Grenade", "grenade" } } do
-	local b = Instance.new("TextButton")
-	b.Name = button[2]
-	b.Text = button[1]
-	b.TextScaled = true
-	b.Font = Enum.Font.GothamBold
-	b.TextColor3 = Color3.new(1, 1, 1)
-	b.BackgroundColor3 = Color3.new(0, 0, 0)
-	b.BackgroundTransparency = 0.5
-	b.Size = UDim2.fromOffset(64, 44)
-	b.AnchorPoint = Vector2.new(1, 0.5)
-	b.Position = UDim2.new(1, if i % 2 == 1 then -88 else -16, 0.3, (i - 1) // 2 * 52)
-	Instance.new("UICorner").Parent = b
-	if button[2] == "fire" or button[2] == "fireleft" then
-		local side = if button[2] == "fire" then "right" else "left"
-		if side == "right" then
-			fireButton = b
-		else
-			leftButton = b
-			b.Visible = false
-		end
-		b.InputBegan:Connect(function(input)
-			local kind = input.UserInputType
-			if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then
-				press(input, side)
+local function buildButtons()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "WeaponButtons"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 30
+	for _, entry in {
+		{ "fire", "right", 125, 175, 88 }, { "fire", "left", 205, 215, 66 }, { "reload", "reload", 195, 60, 58 },
+		{ "grenade", "grenade", 210, 135, 58 }, { "previous", "previous", 178, 268, 42 }, { "next", "next", 118, 268, 42 },
+	} do
+		local kind, action = entry[1], entry[2]
+		local b = TouchStyle.button(gui, kind)
+		TouchStyle.place(b, entry[3], entry[4], entry[5])
+		if kind == "fire" then
+			if action == "left" then
+				leftButton = b
+				b.Visible = dual()
 			end
-		end)
-	else
-		b.Activated:Connect(function()
-			act(button[2])
-		end)
+			b.InputBegan:Connect(function(input)
+				local from = input.UserInputType
+				if from == Enum.UserInputType.Touch or from == Enum.UserInputType.MouseButton1 then
+					press(input, action)
+				end
+			end)
+		else
+			b.Activated:Connect(function()
+				act(action)
+			end)
+		end
 	end
-	b.Parent = gui
+	gui.Parent = player:WaitForChild("PlayerGui")
 end
-gui.Parent = player:WaitForChild("PlayerGui")
+if UserInputService.TouchEnabled then
+	task.spawn(buildButtons)
+end
 
 Hud.start()
 HudPanels.start(ability)
@@ -387,9 +385,12 @@ RunService:BindToRenderStep("WeaponDemo", Enum.RenderPriority.Camera.Value + 2, 
 	settleReload()
 	Ammo.step(dt)
 	local state = ammo()
+	if state and Ammo.active then
+		Ammo.fill(state)
+	end
 	if state and shown and Ammo.empty(state) and state.reserve > 0 and os.clock() - lastShot > 0.35 then
 		act("reload")
 	end
 	HudPanels.update(shown and weapon ~= nil and weapon.body ~= nil, if weapon then Ammo.title(weapon.name) else "",
-		state, Ammo.grenades, Ammo.charge)
+		state, Ammo.grenades, Ammo.charge, Ammo.active)
 end)

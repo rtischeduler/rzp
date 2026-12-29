@@ -1,4 +1,6 @@
 -- Aiming down sights (client only): hold right mouse or left trigger; tap "Aim" on touch screens
+local TouchStyle = require(game:GetService("ReplicatedStorage"):WaitForChild("TouchStyle"))
+
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local AimData = require(game:GetService("ReplicatedStorage"):WaitForChild("AimData"))
@@ -63,7 +65,11 @@ function Aim.update(dt: number, weapon)
 	camera.FieldOfView = fov
 	UserInputService.MouseDeltaSensitivity = sensitivity * fov / normal
 	if button then
-		button.BackgroundTransparency = if toggled then 0.2 else 0.5
+		local line = button:FindFirstChildOfClass("UIStroke")
+		if line then
+			line.Color = if toggled then TouchStyle.Gold else TouchStyle.Cream
+			line.Transparency = if toggled then 0 else 0.35
+		end
 	end
 end
 
@@ -78,23 +84,11 @@ if UserInputService.TouchEnabled then
 		gui.Name = "AimButton"
 		gui.ResetOnSpawn = false
 		gui.DisplayOrder = 20
-		local b = Instance.new("TextButton")
-		b.Text = "Aim"
-		b.Font = Enum.Font.GothamBold
-		b.TextSize = 18
-		b.TextColor3 = Color3.new(1, 1, 1)
-		b.BackgroundColor3 = Color3.new(0, 0, 0)
-		b.BackgroundTransparency = 0.5
-		b.Size = UDim2.fromOffset(72, 72)
-		b.AnchorPoint = Vector2.new(1, 1)
-		b.Position = UDim2.new(1, -120, 1, -36) -- left of the Jump button
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(1, 0)
-		corner.Parent = b
+		local b = TouchStyle.button(gui, "aim")
+		TouchStyle.place(b, 52, 228, 58)
 		b.Activated:Connect(function()
 			toggled = not toggled
 		end)
-		b.Parent = gui
 		button = b
 		gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	end)
