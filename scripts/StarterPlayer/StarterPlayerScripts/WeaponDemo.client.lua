@@ -1,4 +1,4 @@
--- Test viewer, shown on join in locked first person. Touch buttons, or Q/E change, hold to fire (mouse, F, R2), R reload, G grenade (or R1), V hide
+-- Test viewer, shown on join in locked first person. Touch buttons, or Q/E change, hold to fire (mouse, F, R2), R reload, G grenade (or R1), X ability (or L1+R1), V hide
 -- Dual wields: left click or L2 fires the left gun, right click or R2 the right one
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -15,6 +15,8 @@ local Movement = require(game:GetService("ReplicatedStorage"):WaitForChild("Move
 local Aim = require(game:GetService("ReplicatedStorage"):WaitForChild("Aim"))
 local FireControl = require(game:GetService("ReplicatedStorage"):WaitForChild("FireControl"))
 local Grenade = require(game:GetService("ReplicatedStorage"):WaitForChild("Grenade"))
+local Ammo = require(game:GetService("ReplicatedStorage"):WaitForChild("Ammo"))
+local HudPanels = require(game:GetService("ReplicatedStorage"):WaitForChild("HudPanels"))
 
 local names = {}
 for _, name in Weapons.list() do
@@ -28,6 +30,9 @@ local weapon, shown, loading = nil, true, false
 local triggers = { right = FireControl.new(), left = FireControl.new() }
 local held = {}
 local reloadUntil = 0
+local pending = nil
+local lastShot = 0
+local bumper = false
 local fireButton: TextButton, leftButton: TextButton
 
 local function other(name: string): string?
@@ -43,6 +48,17 @@ local function label()
 	Aim.disabled = dual()
 	fireButton.Text = if dual() then "Fire R" else "Fire"
 	leftButton.Visible = dual()
+end
+
+local function ammo()
+	return if weapon then Ammo.get(weapon.name, weapon.partner ~= nil) else nil
+end
+
+local function settleReload()
+	if pending and os.clock() >= reloadUntil then
+		Ammo.reload(pending)
+		pending = nil
+	end
 end
 
 local function refresh()
@@ -63,6 +79,7 @@ local function refresh()
 			FireControl.cancel(triggers.right, 0)
 			FireControl.cancel(triggers.left, 0)
 			reloadUntil = 0
+			pending = nil
 		end
 		if wanted and not weapon then
 			local loaded = Weapons.load(wanted)
@@ -81,17 +98,26 @@ local function refresh()
 end
 
 local function throw()
-	if loading or os.clock() < reloadUntil or not Grenade.begin() then
+	if loading or os.clock() < reloadUntil or Ammo.grenades <= 0 or not Grenade.begin() then
 		return
 	end
+	Ammo.throw()
 	Movement.suspend(1.4)
 	Aim.suspend(1.4)
 	FireControl.cancel(triggers.right)
 	FireControl.cancel(triggers.left)
 end
 
+local function ability()
+	if not Grenade.busy() and Ammo.ability() then
+		pending = nil
+	end
+end
+
 local function act(action: string)
-	if Grenade.busy() then
+	if action == "ability" then
+		ability()
+	elseif Grenade.busy() then
 		return
 	elseif action == "grenade" then
 		throw()
@@ -102,8 +128,13 @@ local function act(action: string)
 		index = (index - 1 + (if action == "next" then 1 else -1)) % #names + 1
 		refresh()
 	elseif weapon and weapon.body and action == "reload" then
-		if weapon:Play("RELOAD") then
-			local duration = (weapon.last - weapon.first) / weapon.fps
+		local state = ammo()
+		if os.clock() < reloadUntil or (state and not Ammo.canReload(state)) then
+			return
+		end
+		local played = weapon:Play("RELOAD")
+		if played or state then
+			local duration = if played then (weapon.last - weapon.first) / weapon.fps else 1.5
 			Movement.suspend(duration)
 			Aim.suspend(duration)
 			WeaponFeel.reload(duration)
@@ -115,6 +146,7 @@ local function act(action: string)
 			FireControl.cancel(triggers.right)
 			FireControl.cancel(triggers.left)
 			reloadUntil = os.clock() + duration
+			pending = state
 		end
 	end
 end
@@ -129,14 +161,27 @@ local function holding(side: string): boolean
 end
 
 local function shootHand(gun, side: string, dt: number)
+	settleReload()
 	local now = os.clock()
 	if not (gun and gun.body and shown and now >= reloadUntil) or Grenade.busy() then
+		return
+	end
+	local state = ammo()
+	if state and (state[side] or 0) <= 0 then
+		if holding(side) then
+			FireControl.cancel(triggers[side])
+			act("reload")
+		end
 		return
 	end
 	local name = string.gsub(gun.name, "_left$", "_right")
 	if not FireControl.step(triggers[side], name, holding(side), now, dt) then
 		return
 	end
+	if state then
+		Ammo.take(state, side)
+	end
+	lastShot = now
 	local delay = FireControl.delay(name)
 	local anims = gun.info.anims
 	local frames = (anims.FIRE_END or 0) - (anims.FIRE_START or 0)
@@ -187,18 +232,32 @@ end
 
 local KEYS = {
 	[Enum.KeyCode.V] = "toggle", [Enum.KeyCode.Q] = "previous", [Enum.KeyCode.E] = "next",
-	[Enum.KeyCode.R] = "reload", [Enum.KeyCode.G] = "grenade", [Enum.KeyCode.ButtonR1] = "grenade",
+	[Enum.KeyCode.R] = "reload", [Enum.KeyCode.G] = "grenade", [Enum.KeyCode.X] = "ability",
 }
 UserInputService.InputBegan:Connect(function(input, processed)
+	if input.KeyCode == Enum.KeyCode.ButtonL1 or input.KeyCode == Enum.KeyCode.ButtonR1 then
+		local other = if input.KeyCode == Enum.KeyCode.ButtonL1 then Enum.KeyCode.ButtonR1 else Enum.KeyCode.ButtonL1
+		if UserInputService:IsGamepadButtonDown(input.UserInputType, other) then
+			bumper = false
+			act("ability")
+		elseif input.KeyCode == Enum.KeyCode.ButtonR1 then
+			bumper = true
+		end
+		return
+	end
 	local side = sideFor(input)
 	if side and (not processed or input.KeyCode == Enum.KeyCode.ButtonL2) then
 		press(input, side)
-	elseif KEYS[input.KeyCode] and (not processed or input.KeyCode == Enum.KeyCode.ButtonR1) then
+	elseif KEYS[input.KeyCode] and not processed then
 		act(KEYS[input.KeyCode])
 	end
 end)
 UserInputService.InputEnded:Connect(function(input)
 	held[source(input)] = nil -- also releases a finger that slid off the Fire button
+	if input.KeyCode == Enum.KeyCode.ButtonR1 and bumper then
+		bumper = false
+		act("grenade")
+	end
 	for side, trigger in triggers do
 		if not holding(side) then
 			trigger.latched = false
@@ -250,6 +309,12 @@ end
 gui.Parent = player:WaitForChild("PlayerGui")
 
 Hud.start()
+HudPanels.start(ability)
+player.CharacterAdded:Connect(function()
+	Ammo.reset()
+	pending = nil
+	reloadUntil = 0
+end)
 task.spawn(WeaponFx.prepare)
 task.spawn(Weapons.preload, names[index])
 task.spawn(refresh)
@@ -318,4 +383,13 @@ RunService:BindToRenderStep("WeaponDemo", Enum.RenderPriority.Camera.Value + 2, 
 		shoot(dt)
 	end
 	Grenade.step(dt, eye)
+
+	settleReload()
+	Ammo.step(dt)
+	local state = ammo()
+	if state and shown and Ammo.empty(state) and state.reserve > 0 and os.clock() - lastShot > 0.35 then
+		act("reload")
+	end
+	HudPanels.update(shown and weapon ~= nil and weapon.body ~= nil, if weapon then Ammo.title(weapon.name) else "",
+		state, Ammo.grenades, Ammo.charge)
 end)
