@@ -8,6 +8,8 @@
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
 
+local Finish = require(game:GetService("ReplicatedStorage"):WaitForChild("WeaponFinish"))
+
 local data = script:WaitForChild("Data")
 local Arms = require(script:WaitForChild("Arms"))
 
@@ -97,6 +99,10 @@ end
 local function matte(self, part: MeshPart, index: number)
 	local old = part:FindFirstChildOfClass("SurfaceAppearance")
 	local ok, look = pcall(function()
+		local maps = self.maps[index]
+		if maps then
+			return Finish.appearance(self.images[index], maps[1], maps[2])
+		end
 		self.rough = self.rough or solid(255)
 		self.metal = self.metal or solid(0)
 		return AssetService:CreateSurfaceAppearanceAsync({
@@ -221,7 +227,47 @@ local function localPart(self, start: number, group, low: Vector3, high: Vector3
 		end
 		mesh:AddTriangle(corner[1], corner[2], corner[3])
 	end
+	Finish.unwrap(mesh)
 	return AssetService:CreateMeshPartAsync(Content.fromObject(mesh)), mesh
+end
+
+local function uploadedPart(group): (MeshPart, EditableMesh)
+	local mesh = AssetService:CreateEditableMeshAsync(Content.fromUri(group.mesh), { FixedSize = false })
+	local ok, result = pcall(function()
+		Finish.unwrap(mesh, Vector3.new(table.unpack(group.size)))
+		return AssetService:CreateMeshPartAsync(Content.fromObject(mesh))
+	end)
+	if not ok then
+		mesh:Destroy()
+		error(result, 0)
+	end
+	return result, mesh
+end
+
+local function finished(groups)
+	local made, waiting = {}, 0
+	local caller = coroutine.running()
+	for _, group in groups do
+		if group.mesh and Finish.handles(group.material) then
+			waiting += 1
+			task.spawn(function()
+				local ok, part, mesh = pcall(uploadedPart, group)
+				if ok then
+					made[group] = { part, mesh }
+				else
+					warn("[Weapons] textured part unavailable: " .. tostring(part))
+				end
+				waiting -= 1
+				if waiting == 0 and coroutine.status(caller) == "suspended" then
+					task.spawn(caller)
+				end
+			end)
+		end
+	end
+	if waiting > 0 then
+		coroutine.yield()
+	end
+	return made
 end
 
 local templates: { [string]: MeshPart } = {}
@@ -310,9 +356,7 @@ local function buildParts(self)
 		return
 	end
 	local start = self.triangles - rigid.triangles
-	local uris = {}
-	meshes(self.info, uris)
-	fetch(uris)
+	local textured = finished(rigid.groups)
 	for _, group in rigid.groups do
 		local ids, used = {}, {}
 		local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
@@ -351,6 +395,10 @@ local function buildParts(self)
 			if not group.mesh then
 				return localPart(self, start, group, low, high)
 			end
+			local ready = textured[group]
+			if ready then
+				return ready[1], ready[2]
+			end
 			return template(group.mesh):Clone(), nil
 		end)
 		if not built then
@@ -363,11 +411,14 @@ local function buildParts(self)
 		part.Material = (Enum.Material :: any)[group.material]
 		part.Color = Color3.fromRGB(table.unpack(group.colors[1]))
 		local rotation = CFrame.identity
-		if mesh then
+		if not group.mesh then
 			part.Size = part.MeshSize * self.scale
 		else
 			part.Size = Vector3.new(table.unpack(group.size)) * self.scale
 			rotation = CFrame.new(0, 0, 0, table.unpack(group.rot))
+		end
+		if mesh then
+			Finish.apply(part, group.material, group.colors[1])
 		end
 		for t = start + group.first, start + group.first + group.count - 1 do
 			self.covered[t] = true
@@ -376,6 +427,7 @@ local function buildParts(self)
 			part = part,
 			mesh = mesh,
 			colors = group.colors,
+			material = group.material,
 			a = a,
 			b = b,
 			c = c,
@@ -402,9 +454,12 @@ local function image(skin)
 		buffer.copy(pixels, i * 4, source, index * 3, 3)
 		buffer.writeu8(pixels, i * 4 + 3, 255)
 	end
-	local result = assert(AssetService:CreateEditableImage({ Size = Vector2.new(skin.w, skin.h) }), "out of image memory")
-	result:WritePixelsBuffer(Vector2.zero, Vector2.new(skin.w, skin.h), pixels)
-	return result, { w = skin.w, h = skin.h, pixels = pixels }
+	local w, h, color, rough, metal = Finish.skin(skin.w, skin.h, pixels)
+	local result = Finish.image(w, h, color)
+	local mapped, maps = pcall(function()
+		return { Finish.image(w, h, rough), Finish.image(w, h, metal) }
+	end)
+	return result, { w = w, h = h, pixels = color }, if mapped then maps else nil
 end
 
 -- yields; returns nil (with a warning) if the model cannot be built
@@ -425,7 +480,7 @@ function Weapons.load(name: string, scale: number?)
 	local self = setmetatable({ info = info, name = name, scale = size }, Weapons)
 	self.frame, self.first, self.last, self.fps, self.loop = 0, 0, 0, 20, false
 	self.images, self.skins, self.skin, self.current = {}, {}, 1, {}
-	self.pieces, self.covered = {}, {}
+	self.pieces, self.covered, self.maps = {}, {}, {}
 	local ok, problem = pcall(function()
 		self.positions = unpack64(self.info.positions)
 		-- frames are stored as differences from the previous frame
@@ -434,7 +489,7 @@ function Weapons.load(name: string, scale: number?)
 			buffer.writeu8(self.positions, i, (buffer.readu8(self.positions, i) + buffer.readu8(self.positions, i - stride)) % 256)
 		end
 		for i, skin in self.info.skins do
-			self.images[i], self.skins[i] = image(skin)
+			self.images[i], self.skins[i], self.maps[i] = image(skin)
 		end
 		self.indices, self.uvs = unpack64(self.info.indices), unpack64(self.info.uvs)
 		self.triangles = self.info.triangles
@@ -470,6 +525,9 @@ function Weapons:SetSkin(index: number)
 		matte(self, self.body.part, index)
 		for _, piece in self.pieces do
 			piece.part.Color = Color3.fromRGB(table.unpack(piece.colors[index] or piece.colors[1]))
+			if piece.mesh then
+				Finish.apply(piece.part, piece.material, piece.colors[index] or piece.colors[1])
+			end
 		end
 	end
 end
@@ -707,6 +765,11 @@ function Weapons:Destroy()
 	end
 	for _, texture in self.images do
 		texture:Destroy()
+	end
+	for _, maps in self.maps do
+		for _, texture in maps do
+			texture:Destroy()
+		end
 	end
 	if self.rough then
 		self.rough:Destroy()
