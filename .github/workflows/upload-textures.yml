@@ -1,0 +1,44 @@
+name: Upload textures
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/textures/*.png"
+      - "tools/textures/upload.luau"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - name: Upload
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID || '10795255407' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          URL=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/lune-org/lune/releases/latest \
+            | jq -r '.assets[].browser_download_url' | grep -i linux | grep -i x86_64 | grep '\.zip$' | head -n1)
+          curl -fsSL -o /tmp/lune.zip "$URL"
+          unzip -q /tmp/lune.zip -d /tmp/lune
+          chmod +x /tmp/lune/lune
+          rm -f tools/textures/error.txt
+          /tmp/lune/lune run tools/textures/upload 2>&1 | tee /tmp/log.txt || tail -c 1500 /tmp/log.txt > tools/textures/error.txt
+      - name: Save result
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A tools/textures
+          git commit -qm "Texture upload result" || exit 0
+          for attempt in 1 2 3 4 5; do
+            git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1
