@@ -476,6 +476,7 @@ end
 
 -- Play("RELOAD"), Play("FIRE"), or Play(first, last, fps, loop)
 function Weapons:Play(first: string | number, last: number?, fps: number?, loop: boolean?): boolean
+	local settles = first == "RELOAD"
 	if type(first) == "string" then
 		fps = fps or Weapons.Fps[first]
 		local anims = self.info.anims
@@ -489,11 +490,15 @@ function Weapons:Play(first: string | number, last: number?, fps: number?, loop:
 	self.last = math.clamp(last or self.first, self.first, top)
 	self.frame, self.fps, self.loop = self.first, fps or Weapons.DefaultFps, loop == true
 	self.from, self.blend = table.clone(self.current), 0
+	self.settles = settles
 	return true
 end
 
 -- origin is the eye for v_ models (camera.CFrame)
 function Weapons:Step(dt: number, origin: CFrame, parent: Instance?)
+	if self.settles and self.frame >= self.last then
+		self:Play(0, 0)
+	end
 	local camera = workspace.CurrentCamera
 	local nextFrame = self.frame + dt * self.fps
 	if nextFrame > self.last then
