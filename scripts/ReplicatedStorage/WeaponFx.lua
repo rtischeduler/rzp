@@ -723,6 +723,76 @@ end
 
 local smoking = {} -- barrels still giving off wisps
 
+local MAX_EMBERS = 90
+local embers = {}
+
+local function ember(position: Vector3, velocity: Vector3)
+	if #embers >= MAX_EMBERS then
+		table.remove(embers, 1).part:Destroy()
+	end
+	local part = ghost("Ember", Vector3.one * 0.05)
+	part.CFrame = CFrame.new(position)
+	local width = range(0.012, 0.028)
+	local top, bottom = Instance.new("Attachment"), Instance.new("Attachment")
+	top.Position, bottom.Position = Vector3.new(0, width / 2, 0), Vector3.new(0, -width / 2, 0)
+	top.Parent, bottom.Parent = part, part
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = top, bottom
+	trail.FaceCamera = true
+	trail.LightEmission = 1
+	trail.LightInfluence = 0
+	trail.Brightness = 5
+	trail.Lifetime = range(0.06, 0.11)
+	trail.MinLength = 0.005
+	trail.Color = ColorSequence.new(Color3.fromRGB(255, 240, 190), Color3.fromRGB(255, 120, 30))
+	trail.Transparency = NumberSequence.new(0, 1)
+	trail.WidthScale = NumberSequence.new(1, 0.2)
+	trail.Parent = part
+	part.Parent = folder
+	local forward = velocity.Unit
+	local side = forward:Cross(if math.abs(forward.Y) > 0.95 then Vector3.xAxis else UP).Unit
+	local turn = CFrame.fromAxisAngle(forward, range(0, math.pi * 2))
+	side = turn:VectorToWorldSpace(side)
+	table.insert(embers, {
+		part = part, position = position, velocity = velocity, side = side, other = forward:Cross(side),
+		phase = range(0, math.pi * 2), rate = range(45, 80), sway = range(0.04, 0.11),
+		age = 0, life = range(0.18, 0.4),
+	})
+end
+
+local function burst(weapon, profile)
+	local camera = workspace.CurrentCamera.CFrame
+	local position = muzzlePosition(weapon)
+	local calm = 1 - 0.5 * Aim.amount
+	for _ = 1, math.floor((5 + profile.flash * 6) * calm + range(0, 3)) do
+		local out = camera.RightVector * range(-0.65, 0.65) + camera.UpVector * range(-0.4, 0.7)
+		ember(position, (camera.LookVector + out).Unit * range(9, 24) * (0.7 + profile.flash * 0.3))
+	end
+end
+
+local function drift(dt: number)
+	for i = #embers, 1, -1 do
+		local e = embers[i]
+		e.age += dt
+		if e.age >= e.life then
+			e.velocity = Vector3.zero
+			if e.age >= e.life + 0.12 then
+				e.part:Destroy()
+				table.remove(embers, i)
+			end
+		else
+			e.velocity *= math.exp(-dt * 3.5)
+			e.velocity -= UP * (14 * dt)
+			e.position += e.velocity * dt
+			local angle = e.phase + e.age * e.rate
+			local reach = e.sway * math.min(e.age * 14, 1)
+			e.part.CFrame = CFrame.new(e.position
+				+ e.side * (math.sin(angle) * reach)
+				+ e.other * (math.sin(angle * 0.6 + e.phase) * reach * 0.5))
+		end
+	end
+end
+
 local function muzzleSmoke(weapon, profile)
 	local camera = workspace.CurrentCamera
 	local look, right = camera.CFrame.LookVector, camera.CFrame.RightVector
@@ -773,6 +843,7 @@ function WeaponFx.fire(weapon)
 	Casings.fired(weapon)
 	flash(weapon, profile)
 	muzzleSmoke(weapon, profile)
+	burst(weapon, profile)
 	if string.find(weapon.name, "panzer", 1, true) then
 		return
 	end
@@ -813,6 +884,7 @@ end
 
 local function step(dt: number)
 	wisps(dt)
+	drift(dt)
 	for i = #fireballs, 1, -1 do
 		local f = fireballs[i]
 		f.age += dt
